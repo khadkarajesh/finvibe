@@ -377,7 +377,7 @@ cd riskloop && export RISKLOOP_ASSET=LVMH
 
 The window is "the last 100 trading days": run later, the POC covers a different period.
 
-**Product page** (static HTML, no server needed): open `site/index.html`. It shows the 100 M€ portfolio, each line, the LVMH POC and the CAC 40: tomorrow's range, the model comparison, the hedge backtest, the agent investigations, the checks and the decision. The page is read-only: the Approve / Reject buttons show (and copy) the `approve.py` command that records the decision.
+**Product page** (static HTML, no server needed): open `site/index.html`. It shows the 100 M€ portfolio, each line and the LVMH POC (the CAC 40 stays in the code and in this README, not on the page): tomorrow's range, the model comparison, the hedge backtest, the agent investigations, the checks and the decision. The page is read-only: the Approve / Reject buttons show (and copy) the `approve.py` command that records the decision.
 
 **Streamlit app** (reads ClickHouse, one asset at a time):
 
