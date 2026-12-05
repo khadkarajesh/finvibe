@@ -222,6 +222,31 @@ for A in PF_LVMH PF_STLA PF_BNP PF_ALSTOM; do
 done
 ```
 
+**Résultats** (250 jours de test par ligne, pinball en points de base, plus bas = mieux) :
+
+| Ligne | Modèle choisi sur le dev | Couverture test | Timestral | + News | Historique | EWMA | Contrôles |
+|---|---|---|---|---|---|---|---|
+| LVMH | timestral_news | 0,92 | 25,68 | 25,69 | 25,65 | 25,97 | 7 PASS, 5 WARN |
+| Stellantis | timestral | 0,90 | 45,41 | 45,41 | 45,10 | 46,94 | 6 PASS, 5 WARN, 1 FAIL |
+| BNP Paribas | ewma | 0,90 | 25,91 | 25,95 | 25,97 | 26,32 | 8 PASS, 4 WARN |
+| Obligation Alstom (proxy) | ewma | 0,88 | 8,70 | 8,68 | 8,75 | 8,65 | 7 PASS, 5 WARN |
+
+- **Ce qui est solide** :
+  - les 4 lignes sont bien calibrées : entre 88 % et 92 % des jours tombent dans la fourchette ;
+  - aucune fuite du futur et des résultats reproductibles, sur les 4 lignes ;
+  - les messages de l'agent produit citent les vrais chiffres ;
+  - les titres piégés sont ignorés.
+- **Ce qui ne l'est pas** :
+  - les news n'apportent pas de gain mesurable (écarts inférieurs à 0,05 pb) ;
+  - les écarts entre modèles sont minimes ;
+  - pour BNP et l'obligation, l'EWMA gagne sur le développement et c'est donc lui qui est retenu.
+- **Ce que les contrôles ont attrapé** :
+  - l'agent erreurs cite parfois des pourcentages introuvables dans ses données (`evidence_grounded` : 6 à 7 sur 8 ou 9). Cela vient sans doute des titres de presse (« recule de 14 % »), mais il faut le vérifier à la main ;
+  - Stellantis a un rendement de 25 % sur un jour (`data_sanity` en FAIL), à vérifier contre une autre source avant de faire confiance à la série.
+- **Recommandations du 07/12/2026**, toutes en attente de validation humaine :
+  - couverture 100 % sur les trois actions ;
+  - couverture 0 % sur l'obligation.
+
 ## 9 ter. Contrôles anti-bullshit (`checks.py`)
 
 Ces contrôles vérifient à la fois le code écrit avec des assistants (Claude Code, ChatGPT) et les agents Mistral du produit. Chacun donne PASS, WARN ou FAIL. Ils sont écrits dans `reports/checks_<ACTIF>.md`, envoyés à Langfuse (scores `check_*`) et affichés dans l'interface.
