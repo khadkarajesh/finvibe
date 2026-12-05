@@ -132,7 +132,7 @@ else:
         why = g2.text_input("Commentaire (facultatif)", key=f"why_{r.rec_id}")
         for col, label, decision in ((g3, "✅ Valider", "approve"), (g4, "❌ Refuser", "reject")):
             col.write("")
-            if col.button(label, key=f"{decision}_{r.rec_id}", use_container_width=True, disabled=not who.strip()):
+            if col.button(label, key=f"{decision}_{r.rec_id}", width="stretch", disabled=not who.strip()):
                 status, url = record_decision(r.rec_id, who.strip(), decision, why)
                 st.session_state["decision_msg"] = (status, who.strip(), url)
                 load.clear()
@@ -166,7 +166,7 @@ for col, m in ((left, "timestral"), (right, "timestral_news")):
     d = view[view.model == m]
     n_out = int(((d.actual < d.q05) | (d.actual > d.q95)).sum())
     col.markdown(f"**<span style='color:{COLOR[m]}'>■</span> {NAME[m]}**", unsafe_allow_html=True)
-    col.altair_chart(band_chart(d, m, ydom), use_container_width=True)
+    col.altair_chart(band_chart(d, m, ydom), width="stretch")
     if m in s_period.index:
         s = s_period.loc[m]
         col.caption(f"Réel dans la fourchette 5–95 % : **{s.coverage_90:.0%}** des jours (cible 90 %) · "
@@ -200,7 +200,7 @@ line = alt.Chart(cum).mark_line(color=ORANGE, strokeWidth=2).encode(
     y=alt.Y("gain:Q", title="gain cumulé des news (pb de pinball)", axis=alt.Axis(gridColor="#eeeeee", gridDash=[2, 2])),
     tooltip=[alt.Tooltip("jour:T", format="%d/%m/%Y"), alt.Tooltip("gain:Q", title="gain cumulé (pb)", format="+.2f")])
 zero = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color=INK2, strokeDash=[4, 3]).encode(y="y:Q")
-g1.altair_chart((zero + line).properties(height=260).interactive(bind_y=False), use_container_width=True)
+g1.altair_chart((zero + line).properties(height=260).interactive(bind_y=False), width="stretch")
 g2.markdown(verdict)
 g2.caption("Au-dessus de zéro, Timestral + News fait une erreur plus petite que Timestral seul ; en dessous, plus grande. "
            "Erreur = perte pinball moyenne sur 7 quantiles, en points de base (pb).")
@@ -219,7 +219,7 @@ tab = pd.DataFrame({
     "Pinball (pb, plus bas = mieux)": (tab.pinball_mean * 1e4).round(2),
     "Erreur de la médiane (%)": (tab.mae_q50 * 100).round(3),
 })
-st.dataframe(tab, hide_index=True, use_container_width=True)
+st.dataframe(tab, hide_index=True, width="stretch")
 st.caption("Kupiec p > 0,05 : le nombre de jours sous q05 est compatible avec 5 %. Historique et EWMA sont les modèles simples à battre.")
 
 # ------------------------------------------------------------------ 5. agents
@@ -236,7 +236,7 @@ else:
         "Suggestion": steps.suggestion,
         "Raison (agent erreurs)": steps.evidence,
     })
-    st.dataframe(j, hide_index=True, use_container_width=True,
+    st.dataframe(j, hide_index=True, width="stretch",
                  column_config={"Raison (agent erreurs)": st.column_config.TextColumn(width="large")})
     st.caption("NEWS_SHOCK : les titres du jour expliquent le mouvement · MODEL_MISS : aucune news, fourchette trop étroite. "
                "Diagnostics à confronter aux étiquettes humaines (eval.py).")
