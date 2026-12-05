@@ -1,0 +1,12 @@
+clickhouse-connect==1.14.0
+huggingface-hub==2.6.0
+langfuse==5.3.0
+mistralai==3.11.0
+numpy==2.5.5
+pandas==3.1.2
+python-dotenv==1.2.4
+safetensors==0.8.0
+scipy==1.18.1
+torch==2.15.0
+yfinance==1.8.0
+timestral @ git+https://github.com/mistralai/timestral.git@a534bdbd244d64f3d9d743f46c7bf6fc330ed4ff

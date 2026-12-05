@@ -75,12 +75,12 @@ def load_news(c):
       FROM hackernews.hackernews
       WHERE type = 'story' AND time >= '2022-05-01' AND deleted = 0 AND dead = 0
         AND match(lower(title), '{FIN}')
-    ) WHERE rk <= 8"""
+    ) WHERE rk <= 5"""
     arts = pg.query_df(q2)
     arts["source"] = "hackernews"
     arts["url"] = arts["url"].fillna("")
     c.insert_df("news_articles", arts[["seen", "source", "title", "url", "score", "is_stress"]])
-    print(f"news_articles: {len(arts)} finance-related titles (top 8 per day by score)")
+    print(f"news_articles: {len(arts)} finance-related titles (top 5 per day by score)")
 
 
 if __name__ == "__main__":

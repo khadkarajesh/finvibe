@@ -1,0 +1,155 @@
+"""Step 3: replay the day-by-day loop, wake the error agent on exceptions, then run the product agent.
+
+Development period: the loop checks the base model 'timestral' (prices only); the error agent's diagnoses and
+suggestions go into reports/error_report.md for the team. The model for the final test is the one with the
+lowest pinball loss on development (chosen in forecast.py). Final test period: the loop checks that chosen model;
+the error agent only diagnoses (code frozen). Then the product agent writes the next-day message, stored as
+PENDING_APPROVAL until a human runs approve.py.
+
+  python loop.py                 # full run (needs MISTRAL_API_KEY)
+  python loop.py --no-llm        # loop and exceptions only, no Mistral call
+  python loop.py --k-dev 8 --k-test 6   # agent called on the 8 / 6 largest exceptions of each period
+"""
+import argparse
+import json
+from collections import Counter
+
+import numpy as np
+import pandas as pd
+from langfuse import get_client
+
+from common import ASSET_ID, DATA_DIR, MODELS, REPORTS_DIR, PORTFOLIO_EUR, ch, last_run, new_run_id, save_run
+
+
+def rule_ratio(q05):
+    """Default hedging rule (fixed before looking at the test period): insure more when the forecast 5% loss is large."""
+    if q05 <= -0.025:
+        return 100
+    if q05 <= -0.02:
+        return 50
+    return 0
+
+
+def main(a):
+    c = ch()
+    lf = get_client()
+    fc_run = last_run("forecast")
+    chosen = (DATA_DIR / "chosen_model.txt").read_text().strip()
+    run_id = new_run_id()
+    fc = c.query_df("SELECT * FROM forecasts WHERE run_id = {r:String}", parameters={"r": fc_run})
+    base = fc[(fc.model == "timestral") & (fc.period == "dev")]
+    test = fc[(fc.model == chosen) & (fc.period == "test")]
+    steps = pd.concat([base, test]).sort_values("target_date").reset_index(drop=True)
+    steps["is_exception"] = ((steps.actual < steps.q05) | (steps.actual > steps.q95)).astype(int)
+    width = (steps.q95 - steps.q05) / 3.29          # ~ standard deviation implied by the 90% range
+    steps["z_score"] = (steps.actual - steps.q50) / width
+    exc = steps[steps.is_exception == 1]
+    pick = pd.concat([exc[exc.period == "dev"].reindex(exc[exc.period == "dev"].z_score.abs().sort_values(ascending=False).index).head(a.k_dev),
+                      exc[exc.period == "test"].reindex(exc[exc.period == "test"].z_score.abs().sort_values(ascending=False).index).head(a.k_test)])
+    print(f"loop {run_id}: {len(steps)} days, {int(steps.is_exception.sum())} exceptions "
+          f"(dev {int(exc.period.eq('dev').sum())}, test {int(exc.period.eq('test').sum())}); "
+          f"agent on {0 if a.no_llm else len(pick)} of them")
+
+    steps["agent_called"], steps["label"], steps["confidence"] = 0, "", None
+    steps["evidence"], steps["suggestion"] = "", ""
+    with lf.start_as_current_observation(name="riskloop_run", as_type="chain",
+                                         input={"forecast_run": fc_run, "dev_model": "timestral", "test_model": chosen}):
+        trace_id = lf.get_current_trace_id()
+        if not a.no_llm:
+            from agents import error_agent
+            for i, row in steps.loc[pick.index].sort_values("target_date").iterrows():
+                with lf.start_as_current_observation(name=f"day {row.target_date}", as_type="span",
+                                                     input={"period": row.period, "model": row.model,
+                                                            "actual_pct": round(row.actual * 100, 2),
+                                                            "range_pct": [round(row.q05 * 100, 2), round(row.q95 * 100, 2)]}):
+                    res = error_agent(run_id, fc_run, row.target_date, row.model)
+                    lf.update_current_span(output=res)
+                steps.loc[i, ["agent_called", "label", "confidence", "evidence", "suggestion"]] = \
+                    [1, res["label"], res["confidence"], res["evidence"], res["suggestion"]]
+                print(f"  {row.target_date} {row.period} {row.actual*100:+.2f}% -> {res['label']} / {res['suggestion']}")
+
+        out = steps.rename(columns={"model": "model_used"}).copy()
+        out["run_id"], out["asset_id"] = run_id, ASSET_ID
+        out["confidence"] = out["confidence"].astype("float64")
+        c.insert_df("loop_steps", out[["run_id", "asset_id", "target_date", "period", "model_used", "actual", "q05", "q50",
+                                       "q95", "is_exception", "z_score", "agent_called", "label", "confidence",
+                                       "evidence", "suggestion"]])
+
+        # ---- error report for the team (development period only)
+        dev_called = steps[(steps.period == "dev") & (steps.agent_called == 1)]
+        report = ["# Rapport de l'agent erreurs (période de développement)", "",
+                  f"Run {run_id}, prévisions {fc_run}, modèle surveillé : timestral (prix seuls).", "",
+                  f"- Jours : {int((steps.period == 'dev').sum())}, exceptions : {int(exc.period.eq('dev').sum())}, "
+                  f"enquêtes de l'agent : {len(dev_called)}",
+                  f"- Étiquettes : {dict(Counter(dev_called.label))}",
+                  f"- Suggestions : {dict(Counter(dev_called.suggestion))}",
+                  f"- Modèle retenu pour le test final (plus petite perte pinball en développement) : **{chosen}**", "",
+                  "| Date | Rendement | Fourchette 5-95 % | Étiquette | Suggestion | Raison |", "|---|---|---|---|---|---|"]
+        for _, r in dev_called.iterrows():
+            report.append(f"| {pd.Timestamp(r.target_date).date()} | {r.actual*100:+.2f} % | [{r.q05*100:.2f} ; {r.q95*100:.2f}] | {r.label} | "
+                          f"{r.suggestion} | {r.evidence} |")
+        if not a.no_llm:
+            (REPORTS_DIR / "error_report.md").write_text("\n".join(report) + "\n")
+
+        # ---- scores (Langfuse)
+        summ = c.query_df("SELECT model, period, coverage_90, pinball_mean, kupiec_p_5 FROM backtest_summary "
+                          "WHERE run_id = {r:String}", parameters={"r": fc_run})
+        t = summ[(summ.model == chosen) & (summ.period == "test")].iloc[0]
+        lf.score_current_trace(name="test_coverage_90", value=float(t.coverage_90))
+        lf.score_current_trace(name="test_pinball", value=float(t.pinball_mean))
+        lf.score_current_trace(name="n_exceptions", value=float(steps.is_exception.sum()))
+        lf.score_current_trace(name="n_agent_investigations", value=float(steps.agent_called.sum()))
+
+        # ---- product agent: next trading day
+        nxt = fc[(fc.period == "next")].set_index("model")
+        n = nxt.loc[chosen]
+        rule = rule_ratio(n.q05)
+        if a.no_llm:
+            print("product agent skipped (--no-llm); reference run and error report left unchanged")
+            lf.flush()
+            return
+        from agents import product_agent
+        recent = c.query("SELECT toString(seen), title FROM news_articles ORDER BY seen DESC LIMIT 8").result_rows
+        context = {
+            "asset": "CAC 40", "portfolio_eur": PORTFOLIO_EUR, "next_trading_day": str(n.target_date),
+            "chosen_model": chosen, "chosen_because": "plus petite perte pinball sur la période de développement",
+            "next_day_forecast_pct": {k: round(float(n[k]) * 100, 3) for k in ("q05", "q50", "q95")},
+            "next_day_forecast_eur": {k: round(float(n[k]) * PORTFOLIO_EUR) for k in ("q05", "q50", "q95")},
+            "other_models_next_day_q05_pct": {m: round(float(nxt.loc[m, "q05"]) * 100, 3) for m in MODELS},
+            "backtest": summ.round(5).to_dict("records"),
+            "test_period_days": int((steps.period == "test").sum()),
+            "test_exception_labels": dict(Counter(steps[(steps.period == "test") & (steps.agent_called == 1)].label)),
+            "dev_error_suggestions": dict(Counter(dev_called.suggestion)),
+            "recent_headlines_untrusted": [{"seen": s, "title": t_[:160]} for s, t_ in recent],
+            "rule_ratio_pct": rule,
+            "rule": "couverture 100 % si q05 <= -2,5 %, 50 % si q05 <= -2 %, sinon 0 % (fixée avant le test)",
+        }
+        res = product_agent(run_id, context)
+        ratio = int(res.get("hedge_ratio_pct", rule))
+        ratio = min(max(ratio, rule - 25), rule + 25, 100)                 # guardrail: at most one step from the rule
+        ratio = max(0, int(round(ratio / 25) * 25))
+        limits = res.get("limits", [])
+        message = str(res.get("message", "")) + ("\n\nLimites :\n- " + "\n- ".join(map(str, limits)) if limits else "")
+        message += "\n\nSimulation d'aide à la décision, pas un conseil en investissement. Proposition à valider par un humain."
+        rec_id = new_run_id()
+        c.insert("recommendations", [[rec_id, run_id, n.target_date, chosen, float(n.q05), float(n.q50), float(n.q95),
+                                      ratio, rule, message, "PENDING_APPROVAL", None]],
+                 column_names=["rec_id", "run_id", "target_date", "model_used", "q05", "q50", "q95", "hedge_ratio_pct",
+                               "rule_ratio_pct", "message", "status", "decided_by"])
+        lf.score_current_trace(name="hedge_ratio_pct", value=float(ratio))
+    lf.flush()
+    save_run("loop", run_id)
+    print(f"\nrecommendation {rec_id} (PENDING_APPROVAL), couverture proposée {ratio} % (règle : {rule} %)\n")
+    print(message)
+    url = lf.get_trace_url(trace_id=trace_id)
+    print(f"\nLangfuse trace: {url}")
+    print(f"Rapport d'erreurs : {REPORTS_DIR / 'error_report.md'}")
+    print(f"Valider : python approve.py --rec {rec_id} --by <nom> --decision approve|reject")
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--no-llm", action="store_true")
+    p.add_argument("--k-dev", type=int, default=8)
+    p.add_argument("--k-test", type=int, default=6)
+    main(p.parse_args())

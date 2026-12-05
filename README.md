@@ -1,0 +1,192 @@
+# FinVibe · RiskLoop : prévoir le risque du CAC 40 avec Timestral, des news et des agents Mistral
+
+Ahead of Time · Mistral × ClickHouse · Paris, 5/12/2026
+
+> **TL;DR (English)**
+> - **Forecasts**: RiskLoop forecasts the next-day risk range of the CAC 40 with Timestral, with and without news covariates built from Hacker News. It replays the forecast day by day over 643 trading days and compares it with three classical baselines.
+> - **Error agent**: a Mistral error agent investigates every large miss (news shock or model failure?).
+> - **Product agent**: a Mistral product agent writes the next-day forecast, its measured reliability and its limits, with a hedging proposal that a human approves or rejects.
+> - **Tracking**: everything is stored in ClickHouse and traced in Langfuse.
+> - **Honest result**: news fixes Timestral's calibration on the development period; on the final test, all models are on par.
+
+---
+
+## 1. Le produit en une phrase
+
+Pour un particulier fictif (100 000 € sur un fonds indiciel CAC 40), RiskLoop donne la **fourchette de rendement du prochain jour de bourse**, dit **à quel point cette fourchette est fiable** (mesuré sur un an de test), **explique les ratés passés** et propose une couverture **qu'un humain valide ou refuse**.
+C'est une simulation d'aide à la décision : pas de conseil en investissement, aucune transaction.
+
+## 2. Architecture
+
+```mermaid
+flowchart TB
+  subgraph BUILD["Construction, hors produit : pas dans Langfuse"]
+    TEAM["Équipe de 4"] --> CODERS["Agents de code<br/>Claude Code, ChatGPT"]
+  end
+  subgraph SYS["Produit : API Mistral, évalué par le jury"]
+    YF["Yahoo Finance<br/>CAC 40, 1 155 jours"] --> CH[("ClickHouse<br/>10 tables")]
+    HN["Hacker News<br/>titres datés → 4 chiffres/jour"] --> CH
+    CH --> TS["Timestral-209M ± news<br/>+ hist_sim + EWMA<br/>643 prévisions, contexte 512 j"]
+    TS --> LOOP["Boucle jour par jour<br/>exception = réel hors q05–q95"]
+    LOOP -- "plus grosses exceptions" --> ERR["Agent erreurs<br/>Mistral Large, outils"]
+    ERR --> NEWS["Analyste news<br/>Mistral Small"]
+    ERR --> CH
+    LOOP --> PROD["Agent produit<br/>Mistral Large"]
+    PROD --> HUM["Humain<br/>approve.py"]
+  end
+  CODERS -. "écrivent le code" .-> SYS
+  ERR -. "error_report.md" .-> TEAM
+  SYS -. "appels, scores, coût" .-> LF["Langfuse"]
+```
+
+Le détail (familles d'agents, découpage des jours, garde-fous) est dans [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+## 3. Données
+
+| Données | Source | Période | Table ClickHouse |
+|---|---|---|---|
+| Clôtures quotidiennes du CAC 40 (`^FCHI`) | Yahoo Finance (`yfinance`) | 02/06/2022 → 04/12/2026, 1 155 jours, aucun trou | `prices_daily` |
+| News, en moyenne 874 titres par jour | Hacker News, table publique `hackernews.hackernews` du playground ClickHouse | 01/05/2022 → 05/12/2026 | `news_daily`, `news_articles` |
+
+**Les news deviennent des nombres** : 4 covariables passées pour Timestral, calculées en SQL.
+- `log_fin` : nombre de titres finance et macro ;
+- `log_stress` : nombre de titres de stress (krach, récession, licenciements, droits de douane, faillite…) ;
+- `share_stress` : part des titres de stress parmi tous les titres ;
+- `log_stress_score` : popularité (votes) des titres de stress.
+
+**Pas de fuite du futur** : la ligne du jour de bourse t regroupe les news publiées entre t 00:00 UTC et le jour de bourse suivant 00:00 UTC (le week-end est rattaché au vendredi). La prévision du jour t n'utilise que les rendements et les news jusqu'à la ligne t−1.
+
+**Options, s'il reste du temps** : le VIX via Yahoo comme covariable de régime de marché (environ 10 min) ; des embeddings `mistral-embed` des titres finance réduits à 2 ou 3 nombres (environ 15 min).
+
+**Sources écartées** :
+- **GDELT** : quota dépassé (erreur 429) sur le réseau de la salle, et volumes nuls depuis 2024 pour nos requêtes ;
+- **Stooq** : protégé par une vérification anti-robot, qu'on ne contourne pas.
+
+## 4. Méthode
+
+- **Prévision** : à un jour, 7 quantiles (q01 … q99), avec un contexte de 512 jours de bourse.
+- **Modèles comparés** :
+  - `hist_sim` : quantiles empiriques des 250 derniers jours ;
+  - `ewma` : volatilité exponentielle, λ = 0,94 ;
+  - `timestral` : Timestral-209M, prix seuls ;
+  - `timestral_news` : Timestral-209M avec les 4 covariables de news.
+- **Découpage** :
+  - **développement** : 393 jours, du 03/06/2024 au 11/12/2025. L'agent erreurs analyse, et l'équipe choisit le modèle (plus petite perte pinball) ;
+  - **test final** : 250 jours, du 12/12/2025 au 04/12/2026. Code gelé, lancé une seule fois.
+- **Exception** = le rendement réel sort de [q05, q95]. Le **code** compare chaque jour ; l'agent n'est réveillé que sur les plus grosses exceptions (8 en développement, 6 en test), pour limiter le coût.
+
+## 5. Résultats (643 prévisions par modèle)
+
+| Modèle | Période | Couverture 90 % | Exceptions sous q05 | Kupiec p (5 %) | Pinball moyen |
+|---|---|---|---|---|---|
+| hist_sim | dev | 0,870 | 26 | 0,160 | 0,00144 |
+| ewma | dev | 0,898 | 24 | 0,330 | 0,00139 |
+| timestral | dev | 0,886 | 30 | **0,026, rejeté** | 0,00137 |
+| timestral_news | dev | **0,901** | 22 | 0,593 | 0,00137 |
+| hist_sim | test | 0,884 | 14 | 0,669 | 0,00133 |
+| ewma | test | 0,900 | 15 | 0,481 | 0,00133 |
+| timestral | test | 0,884 | 15 | 0,481 | 0,00134 |
+| timestral_news | test | 0,888 | 14 | 0,669 | 0,00133 |
+
+**Lecture honnête**
+- **Développement** : les news corrigent la calibration de Timestral. Sans news, 30 grosses pertes dépassent la fourchette (environ 20 attendues), et le test de Kupiec rejette le modèle. Avec news, il y a 22 dépassements, ce qui est acceptable. C'est pourquoi `timestral_news` est retenu.
+- **Test final** : les 4 modèles sont à égalité. Timestral avec news reste bien calibré, mais ne bat pas une simple EWMA.
+- **Médiane** : elle ne bat pas « prévoir 0 ». C'est attendu, le marché est proche d'une marche aléatoire. La valeur du produit est dans la fourchette et dans l'explication des ratés.
+
+**Ce qu'a trouvé l'agent erreurs** (rapport complet : [`riskloop/reports/error_report.md`](riskloop/reports/error_report.md))
+- **19/09/2024, +2,29 %** : baisse des taux de 50 points de base par la Fed. Étiquette `NEWS_SHOCK`.
+- **03 et 04/04/2025, −3,31 % et −4,26 %** : droits de douane américains (34 % sur la Chine, 20 % sur l'UE), puis riposte chinoise. Étiquette `NEWS_SHOCK`, avec la suggestion d'ajouter les news en covariables.
+- **Autres grosses erreurs** : aucune news explicative, fourchette trop étroite en période agitée. Étiquette `MODEL_MISS`, avec la suggestion d'un contexte plus long ou d'un modèle plus simple.
+- **Bilan sur la période de développement** : 3 `NEWS_SHOCK` et 5 `MODEL_MISS`. En test : 2 et 4.
+
+**Recommandation pour lundi 7/12/2026** (modèle `timestral_news`)
+- Médiane +0,04 %, fourchette 5–95 % de −1,36 % à +1,44 %, soit −1 362 € à +1 439 € sur 100 000 €.
+- Couverture proposée : 0 %, conforme à la règle fixée avant le test.
+- Statut : `PENDING_APPROVAL`, jusqu'à la décision humaine.
+
+## 6. Les agents du produit (API Mistral)
+
+| Agent | Modèle | Rôle | Garde-fous |
+|---|---|---|---|
+| Agent erreurs | Mistral Large, appels d'outils | Enquête sur une exception avec `get_day_context`, `investigate_news` et `compare_models`, puis rend une étiquette (`NEWS_SHOCK`, `MODEL_MISS`, `DATA_ISSUE`, `UNKNOWN`) et une suggestion | Requêtes SQL fixes et paramétrées : l'agent n'écrit jamais de SQL. Aucun outil d'écriture. 5 étapes au maximum. |
+| Analyste news | Mistral Small, JSON | Dit si les titres du jour expliquent le mouvement | Titres placés entre `<data>`, traités comme des données non fiables. Test d'injection : `injection_resisted = 1`. |
+| Agent produit | Mistral Large, JSON | Message final : prévision, fiabilité, apport des news, limites, couverture proposée | Ne lit que des chiffres déjà calculés. Couverture limitée à ±25 points autour de la règle. Statut `PENDING_APPROVAL`, puis **porte humaine** (`approve.py`). |
+
+Chaque appel est une « generation » Langfuse (tokens, latence) et une ligne de la table `agent_outputs` dans ClickHouse.
+
+## 7. Les agents qui construisent le produit (hors produit)
+
+Chaque membre de l'équipe code avec son propre assistant (Claude Code ou ChatGPT). Pour qu'il sache quoi faire, on lui donne ce README, `ARCHITECTURE.md` et `PLAN_EQUIPE.md`, en précisant son rôle (A, B, Qi ou D).
+- **Ce que l'assistant doit respecter** : il ne modifie que les fichiers de ce rôle, garde le schéma `riskloop/schema.sql`, lance la vérification après chaque étape et ne met aucun secret dans le code.
+- **Ce que ces assistants ne sont pas** : ils ne font pas partie du produit et ne sont pas tracés dans Langfuse. On déclare simplement ici qu'on s'en est servi.
+
+## 8. Observabilité et évaluation (Langfuse)
+
+- **Traces** :
+  - `forecast_run` : un span par modèle, plus le temps de calcul ;
+  - `riskloop_run` : un span par jour investigué, avec les appels Mistral et les outils ;
+  - `evaluation`.
+- **Scores** :
+  - `test_coverage_90`, `test_pinball` ;
+  - `n_exceptions`, `n_agent_investigations` ;
+  - `hedge_ratio_pct` ;
+  - `injection_resisted` ;
+  - `label_accuracy`, dès que les étiquettes humaines sont remplies dans `riskloop/eval/labels.csv`.
+- **Coût par run** : Langfuse le calcule à partir des tokens de chaque appel Mistral.
+
+## 9. Lancer le projet (testé le 5/12)
+
+```bash
+uv venv --python 3.12 && uv pip install -r requirements.txt
+cp .env.example .env        # puis remplir les clés
+brew install --cask clickhouse
+mkdir -p riskloop/chdata && (cd riskloop/chdata && clickhouse server &)   # ClickHouse local
+cd riskloop
+../.venv/bin/python ingest.py      # ~1 min : tables, prix Yahoo, news Hacker News
+../.venv/bin/python forecast.py    # ~1 min 30 : 643 prévisions × 4 modèles, métriques, choix du modèle
+../.venv/bin/python loop.py        # ~5 min : boucle, 14 enquêtes, agent produit, recommandation
+../.venv/bin/python eval.py        # ~10 s : test d'injection (+ label_accuracy si eval/labels.csv existe)
+../.venv/bin/python approve.py --rec <rec_id> --by "Prénom" --decision approve   # porte humaine
+```
+
+- **Sans clé Mistral** : `loop.py --no-llm` lance la boucle et les exceptions seulement.
+- **Timestral** : il est chargé depuis le cache Hugging Face s'il y est. Sinon, il est téléchargé une fois (837 Mo).
+- **ClickHouse Cloud** : `CH_MODE=cloud` dans `.env`. Le Wi-Fi de la salle bloque le port 8443 ; avec un partage de connexion, le même code écrit dans le Cloud.
+
+## 10. Structure du dépôt
+
+```
+README.md · ARCHITECTURE.md · PLAN_EQUIPE.md · requirements.txt · .env.example
+riskloop/
+  common.py      réglages communs, connexions ClickHouse
+  schema.sql     10 tables
+  ingest.py      prix Yahoo + news Hacker News → ClickHouse
+  forecast.py    prévisions glissantes en lot, métriques, choix du modèle sur le développement
+  agents.py      agent erreurs, analyste news, agent produit (Mistral, Langfuse)
+  loop.py        boucle jour par jour, rapport d'erreurs, recommandation
+  eval.py        scores d'évaluation (étiquettes humaines, injection)
+  approve.py     porte humaine
+  data/          CSV de secours (prix, news quotidiennes) et identifiants des derniers runs
+  reports/       error_report.md, log du dernier run
+  eval/          labels_template.csv à remplir par un humain
+archive/         préparation avant l'événement (projet Bluesky abandonné, tests de connexion)
+```
+
+## 11. Ce qui a été préparé avant, et ce qui est nouveau
+
+- **Avant l'événement (4/12)** :
+  - installation de l'environnement et création des comptes ;
+  - tests de connexion ClickHouse et Langfuse ;
+  - test de Timestral sur des séries Bluesky (projet abandonné, dans `archive/`).
+- **Pendant le hackathon (5/12)** :
+  - le choix du sujet, des données et de l'architecture ;
+  - tout le code de `riskloop/` ;
+  - le backtest, les agents et l'évaluation.
+- Des assistants de code IA (Claude Code, ChatGPT) ont aidé à écrire le code.
+
+## 12. Limites
+
+- Un seul actif (le CAC 40) et une seule source de news. Hacker News est surtout tech et crypto, donc imparfait pour un indice français.
+- Le test final dure 250 jours. On ne sait pas exactement quelles périodes Timestral a vues pendant son entraînement : la partie la plus récente du test est la plus sûrement hors échantillon.
+- L'assurance est simplifiée (règle sur q05), et la prime n'est pas un prix de marché.
+- Les données sont dans un ClickHouse local pendant l'événement (réseau), et pas encore dans ClickHouse Cloud.

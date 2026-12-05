@@ -5,3 +5,4 @@ cache/
 series_hourly.csv
 test_day.csv
 extract.py
+riskloop/chdata/

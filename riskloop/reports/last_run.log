@@ -1,0 +1,32 @@
+loop bdf14ca3: 643 days, 73 exceptions (dev 45, test 28); agent on 14 of them
+  2024-06-14 00:00:00 dev -2.66% -> MODEL_MISS / LONGER_CONTEXT
+  2024-09-19 00:00:00 dev +2.29% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2024-11-12 00:00:00 dev -2.69% -> MODEL_MISS / LONGER_CONTEXT
+  2025-01-16 00:00:00 dev +2.14% -> MODEL_MISS / SIMPLER_MODEL
+  2025-04-03 00:00:00 dev -3.31% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2025-04-04 00:00:00 dev -4.26% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2025-05-02 00:00:00 dev +2.33% -> MODEL_MISS / LONGER_CONTEXT
+  2025-08-01 00:00:00 dev -2.91% -> MODEL_MISS / SIMPLER_MODEL
+  2026-03-02 00:00:00 test -2.17% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-03-03 00:00:00 test -3.46% -> MODEL_MISS / LONGER_CONTEXT
+  2026-04-08 00:00:00 test +4.49% -> MODEL_MISS / LONGER_CONTEXT
+  2026-05-06 00:00:00 test +2.94% -> MODEL_MISS / LONGER_CONTEXT
+  2026-07-08 00:00:00 test -2.18% -> MODEL_MISS / LONGER_CONTEXT
+  2026-09-09 00:00:00 test -1.94% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+
+recommendation c5b0d5c5 (PENDING_APPROVAL), couverture proposée 0 % (règle : 0 %)
+
+Pour le 7 décembre 2026, la prévision médiane du CAC 40 est de +0,044 % (+44 €), avec une fourchette 5 %-95 % allant de -1,362 % (-1 362 €) à +1,439 % (+1 439 €). Sur les 250 derniers jours de test, le modèle timestral_news affiche une couverture à 90 % de 88,8 %, une perte pinball moyenne de 0,00133 et un test de Kupiec validé (p = 0,669). Les titres récents portent sur le Bitcoin et n'apportent pas de signal clair sur le CAC 40 (2 chocs NEWS_SHOCK et 4 erreurs MODEL_MISS observés). La règle pré-fixée propose une couverture de 0 % car le quantile 5 % (-1,36 %) ne dépasse pas -2 % ; cette proposition reste soumise à validation humaine.
+
+Limites :
+- Prévision probabiliste, pas une garantie
+- 4 erreurs MODEL_MISS sur 250 jours de test
+- News récentes centrées sur le Bitcoin, peu pertinentes pour le CAC 40
+- Couverture indicative soumise à décision humaine
+- Période de test limitée à 250 jours
+
+Simulation d'aide à la décision, pas un conseil en investissement. Proposition à valider par un humain.
+
+Langfuse trace: https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/b9a644f0196e6a84a81cee8b7e83d41c
+Rapport d'erreurs : /Users/zhouqi/hackathon-ahead-of-time/riskloop/reports/error_report.md
+Valider : python approve.py --rec c5b0d5c5 --by <nom> --decision approve|reject

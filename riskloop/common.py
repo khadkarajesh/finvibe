@@ -31,6 +31,10 @@ REPORTS_DIR.mkdir(exist_ok=True)
 
 
 def ch():
+    """CH_MODE=local (default): ClickHouse server on this laptop (venue Wi-Fi blocks port 8443).
+    CH_MODE=cloud: ClickHouse Cloud from .env (needs a network that allows port 8443, e.g. phone hotspot)."""
+    if os.getenv("CH_MODE", "local") == "local":
+        return clickhouse_connect.get_client(host="localhost", port=8123, username="default", password="")
     host = os.environ["CH_HOST"].replace("https://", "").split(":")[0].strip("/")
     return clickhouse_connect.get_client(host=host, port=8443, secure=True,
                                          username=os.getenv("CH_USER", "default"),
