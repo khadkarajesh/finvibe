@@ -18,7 +18,8 @@ import numpy as np
 import pandas as pd
 from langfuse import get_client
 
-from common import ASSET_ID, DATA_DIR, MODELS, REPORTS_DIR, PORTFOLIO_EUR, ch, last_run, new_run_id, save_run
+from common import (ASSET_ID, CFG, MODELS, PORTFOLIO_EUR, REPORTS_DIR, SUFFIX, ch, chosen_model_path, last_run,
+                    new_run_id, save_run)
 
 
 def rule_ratio(q05):
@@ -34,7 +35,7 @@ def main(a):
     c = ch()
     lf = get_client()
     fc_run = last_run("forecast")
-    chosen = (DATA_DIR / "chosen_model.txt").read_text().strip()
+    chosen = chosen_model_path().read_text().strip()
     run_id = new_run_id()
     fc = c.query_df("SELECT * FROM forecasts WHERE run_id = {r:String}", parameters={"r": fc_run})
     base = fc[(fc.model == "timestral") & (fc.period == "dev")]
@@ -66,7 +67,7 @@ def main(a):
                     lf.update_current_span(output=res)
                 steps.loc[i, ["agent_called", "label", "confidence", "evidence", "suggestion"]] = \
                     [1, res["label"], res["confidence"], res["evidence"], res["suggestion"]]
-                print(f"  {row.target_date} {row.period} {row.actual*100:+.2f}% -> {res['label']} / {res['suggestion']}")
+                print(f"  {pd.Timestamp(row.target_date).date()} {row.period} {row.actual*100:+.2f}% -> {res['label']} / {res['suggestion']}")
 
         out = steps.rename(columns={"model": "model_used"}).copy()
         out["run_id"], out["asset_id"] = run_id, ASSET_ID
@@ -75,21 +76,27 @@ def main(a):
                                        "q95", "is_exception", "z_score", "agent_called", "label", "confidence",
                                        "evidence", "suggestion"]])
 
-        # ---- error report for the team (development period only)
+        # ---- error report for the team (development period; test period too when there is no development period)
         dev_called = steps[(steps.period == "dev") & (steps.agent_called == 1)]
-        report = ["# Rapport de l'agent erreurs (période de développement)", "",
-                  f"Run {run_id}, prévisions {fc_run}, modèle surveillé : timestral (prix seuls).", "",
-                  f"- Jours : {int((steps.period == 'dev').sum())}, exceptions : {int(exc.period.eq('dev').sum())}, "
-                  f"enquêtes de l'agent : {len(dev_called)}",
-                  f"- Étiquettes : {dict(Counter(dev_called.label))}",
-                  f"- Suggestions : {dict(Counter(dev_called.suggestion))}",
-                  f"- Modèle retenu pour le test final (plus petite perte pinball en développement) : **{chosen}**", "",
+        has_dev = bool((steps.period == "dev").any())
+        shown = dev_called if has_dev else steps[steps.agent_called == 1]
+        p_name = "dev" if has_dev else "test"
+        report = [f"# Rapport de l'agent erreurs, {CFG['name']} "
+                  f"({'période de développement' if has_dev else 'test, pas de période de développement'})", "",
+                  f"Run {run_id}, prévisions {fc_run}, modèle surveillé : "
+                  f"{'timestral (prix seuls)' if has_dev else chosen + ' (fixé à l avance)'}.", "",
+                  f"- Jours : {int((steps.period == p_name).sum())}, exceptions : {int(exc.period.eq(p_name).sum())}, "
+                  f"enquêtes de l'agent : {len(shown)}",
+                  f"- Étiquettes : {dict(Counter(shown.label))}",
+                  f"- Suggestions : {dict(Counter(shown.suggestion))}",
+                  f"- Modèle du test final : **{chosen}** "
+                  f"({'plus petite perte pinball en développement' if has_dev else 'fixé avant de voir les données'})", "",
                   "| Date | Rendement | Fourchette 5-95 % | Étiquette | Suggestion | Raison |", "|---|---|---|---|---|---|"]
-        for _, r in dev_called.iterrows():
+        for _, r in shown.iterrows():
             report.append(f"| {pd.Timestamp(r.target_date).date()} | {r.actual*100:+.2f} % | [{r.q05*100:.2f} ; {r.q95*100:.2f}] | {r.label} | "
                           f"{r.suggestion} | {r.evidence} |")
         if not a.no_llm:
-            (REPORTS_DIR / "error_report.md").write_text("\n".join(report) + "\n")
+            (REPORTS_DIR / f"error_report{SUFFIX}.md").write_text("\n".join(report) + "\n")
 
         # ---- scores (Langfuse)
         summ = c.query_df("SELECT model, period, coverage_90, pinball_mean, kupiec_p_5 FROM backtest_summary "
@@ -109,9 +116,10 @@ def main(a):
             lf.flush()
             return
         from agents import product_agent
-        recent = c.query("SELECT toString(seen), title FROM news_articles ORDER BY seen DESC LIMIT 8").result_rows
+        recent = c.query("SELECT toString(seen), title FROM news_articles WHERE source = {s:String} ORDER BY seen DESC LIMIT 8",
+                         parameters={"s": CFG["news_source"]}).result_rows
         context = {
-            "asset": "CAC 40", "portfolio_eur": PORTFOLIO_EUR, "next_trading_day": str(n.target_date),
+            "asset": CFG["name"], "investor": CFG["investor"], "news_source": CFG["news_label"], "portfolio_eur": PORTFOLIO_EUR, "next_trading_day": str(n.target_date),
             "chosen_model": chosen, "chosen_because": "plus petite perte pinball sur la période de développement",
             "next_day_forecast_pct": {k: round(float(n[k]) * 100, 3) for k in ("q05", "q50", "q95")},
             "next_day_forecast_eur": {k: round(float(n[k]) * PORTFOLIO_EUR) for k in ("q05", "q50", "q95")},
@@ -143,13 +151,13 @@ def main(a):
     print(message)
     url = lf.get_trace_url(trace_id=trace_id)
     print(f"\nLangfuse trace: {url}")
-    print(f"Rapport d'erreurs : {REPORTS_DIR / 'error_report.md'}")
+    print(f"Rapport d'erreurs : {REPORTS_DIR / f'error_report{SUFFIX}.md'}")
     print(f"Valider : python approve.py --rec {rec_id} --by <nom> --decision approve|reject")
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--no-llm", action="store_true")
-    p.add_argument("--k-dev", type=int, default=8)
-    p.add_argument("--k-test", type=int, default=6)
+    p.add_argument("--k-dev", type=int, default=CFG["k_dev"])
+    p.add_argument("--k-test", type=int, default=CFG["k_test"])
     main(p.parse_args())

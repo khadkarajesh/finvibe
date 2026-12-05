@@ -9,7 +9,8 @@ CREATE TABLE IF NOT EXISTS news_daily (
 ) ENGINE = ReplacingMergeTree(loaded_at) ORDER BY (source, feature, date);
 
 CREATE TABLE IF NOT EXISTS news_articles (
-  seen DateTime, source LowCardinality(String), title String, url String, score UInt32, is_stress UInt8
+  seen DateTime, source LowCardinality(String), title String, url String, score UInt32, is_stress UInt8,
+  tone Float64 DEFAULT 0
 ) ENGINE = ReplacingMergeTree ORDER BY (source, seen, title);
 
 CREATE TABLE IF NOT EXISTS forecasts (

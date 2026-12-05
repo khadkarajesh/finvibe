@@ -6,3 +6,4 @@ series_hourly.csv
 test_day.csv
 extract.py
 riskloop/chdata/
+riskloop/data/news_cache/

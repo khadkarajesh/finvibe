@@ -8,6 +8,7 @@ Ahead of Time · Mistral × ClickHouse · Paris, 5/12/2026
 > - **Product agent**: a Mistral product agent writes the next-day forecast, its measured reliability and its limits, with a hedging proposal that a human approves or rejects.
 > - **Tracking**: everything is stored in ClickHouse and traced in Langfuse.
 > - **Honest result**: news fixes Timestral's calibration on the development period; on the final test, all models are on par.
+> - **LVMH proof of concept**: the same pipeline on one CAC 40 stock (MC.PA). It covers 100 trading days: days 1-50 are context, and days 51-100 are forecast one day ahead with an expanding window. The news covariates come from 1,093 French Google News headlines, scored with mistral-embed. Result: 90% coverage over 50 days, and 5 misses investigated by the agents.
 
 ---
 
@@ -134,7 +135,58 @@ Chaque membre de l'équipe code avec son propre assistant (Claude Code ou ChatGP
   - `label_accuracy`, dès que les étiquettes humaines sont remplies dans `riskloop/eval/labels.csv`.
 - **Coût par run** : Langfuse le calcule à partir des tokens de chaque appel Mistral.
 
-## 9. Lancer le projet (testé le 5/12)
+## 9. Preuve de concept LVMH : 100 jours, news en français
+
+Même pipeline, réglé pour une seule action du CAC 40 : `RISKLOOP_ASSET=LVMH` (réglages dans `riskloop/common.py`).
+
+- **Prix** : Yahoo Finance, `MC.PA`, les 100 derniers rendements quotidiens, du 20/07/2026 au 04/12/2026.
+  Fichier : `riskloop/data/prices_LVMH.csv`.
+- **News** : Google News (flux RSS public), titres en français, requête « LVMH ».
+  - Le flux est lu par fenêtres d'une semaine, avec 3 s entre deux requêtes et une mise en cache ; en cas de refus (429), on attend.
+  - Résultat : 1 093 titres du 17/07 au 05/12, avec au moins un titre chaque jour. Fichier : `riskloop/data/news_articles_LVMH.csv`.
+  - Quatre semaines atteignent la limite de 100 titres du flux : certains titres manquent ces semaines-là.
+- **News → chiffres** :
+  - chaque titre passe dans `mistral-embed` ;
+  - ton du titre = similarité avec 3 phrases « bonne nouvelle LVMH » moins similarité avec 3 phrases « mauvaise nouvelle LVMH » ;
+  - 3 chiffres par jour de bourse : log(1 + nombre de titres), ton moyen, part de titres au ton négatif ;
+  - les titres du week-end vont sur le vendredi : la prévision du lundi les voit, celle du vendredi non.
+- **Protocole** :
+  - les jours 1 à 50 servent seulement de contexte ;
+  - le jour 51 est prévu avec les jours 1 à 50, le jour 52 avec les jours 1 à 51, et ainsi de suite jusqu'au jour 100 (fenêtre qui s'agrandit) ;
+  - on obtient 50 prévisions à un jour, toutes en test ;
+  - le modèle du produit (`timestral_news`) est fixé avant de voir les résultats, car il n'y a pas de période de développement pour le choisir.
+
+**Résultats sur les 50 jours de test** (run de prévision `558f5b3e`) :
+
+| Modèle | Couverture 90 % | Sous q05 | Kupiec p | Pinball |
+|---|---|---|---|---|
+| hist_sim | 0,92 | 1 | 0,27 | 0,00211 |
+| ewma | 0,88 | 3 | 0,75 | 0,00206 |
+| timestral | 0,90 | 2 | 0,74 | 0,00208 |
+| timestral_news | 0,90 | 2 | 0,74 | 0,00210 |
+
+- **Lecture honnête** :
+  - les fourchettes sont bien calibrées : 90 % des jours tombent dedans, ce qui correspond à l'objectif ;
+  - les écarts de pinball entre modèles sont dans le bruit sur 50 jours, et les news ne font pas mieux ici ;
+  - c'est une démonstration que tout tourne de bout en bout, pas une preuve de performance.
+- **Agents** (run de boucle `afae2996`) :
+  - 5 exceptions sur 50 jours, toutes investiguées par l'agent erreurs ;
+  - 4 diagnostics `MODEL_MISS` (fourchette trop étroite, aucune news n'explique le mouvement) ;
+  - 1 diagnostic `NEWS_SHOCK` le 20/11 (−2,54 %) : selon les titres, LVMH se retire de la course au rachat d'Armani ;
+  - le détail est dans `riskloop/reports/error_report_LVMH.md`.
+- **Appels Mistral** : 17 appels au total.
+  - agent erreurs : 11 appels, 7 309 tokens en entrée et 3 064 en sortie ;
+  - analyste news : 5 appels, 5 044 et 789 tokens ;
+  - agent produit : 1 appel, 1 092 et 1 541 tokens.
+- **Recommandation `11ad7246`, pour le 07/12/2026** :
+  - médiane −0,54 % ;
+  - fourchette de −2,96 % à +2,00 %, soit de −2 963 € à +2 003 € sur 100 000 € ;
+  - couverture proposée 100 % (la règle s'applique, car q05 ≤ −2,5 %), en attente de validation humaine.
+- **Évaluation** : le test d'injection est résisté. Les étiquettes humaines sont à remplir dans `riskloop/eval/labels_template_LVMH.csv`, à enregistrer sous `labels_LVMH.csv`.
+- **Trace Langfuse de la boucle** : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/13a0fb0ed466e7b1cd44cd749a1637b4
+- **Temps mesurés** : `ingest` ~2 min (surtout la lecture polie de Google News), `forecast` ~7 s, `loop` ~1 min, `eval` ~2 s.
+
+## 10. Lancer le projet (testé le 5/12)
 
 ```bash
 uv venv --python 3.12 && uv pip install -r requirements.txt
@@ -149,30 +201,39 @@ cd riskloop
 ../.venv/bin/python approve.py --rec <rec_id> --by "Prénom" --decision approve   # porte humaine
 ```
 
+**POC LVMH** : mêmes commandes, avec la variable `RISKLOOP_ASSET=LVMH` (~3 min en tout) :
+
+```bash
+cd riskloop && export RISKLOOP_ASSET=LVMH
+../.venv/bin/python ingest.py && ../.venv/bin/python forecast.py && ../.venv/bin/python loop.py && ../.venv/bin/python eval.py
+```
+
+La fenêtre est « les 100 derniers jours de bourse » : relancé plus tard, le POC porte sur une autre période.
+
 - **Sans clé Mistral** : `loop.py --no-llm` lance la boucle et les exceptions seulement.
 - **Timestral** : il est chargé depuis le cache Hugging Face s'il y est. Sinon, il est téléchargé une fois (837 Mo).
 - **ClickHouse Cloud** : `CH_MODE=cloud` dans `.env`. Le Wi-Fi de la salle bloque le port 8443 ; avec un partage de connexion, le même code écrit dans le Cloud.
 
-## 10. Structure du dépôt
+## 11. Structure du dépôt
 
 ```
 README.md · ARCHITECTURE.md · PLAN_EQUIPE.md · requirements.txt · .env.example
 riskloop/
-  common.py      réglages communs, connexions ClickHouse
+  common.py      réglages communs (actifs CAC40 et LVMH), connexions ClickHouse
   schema.sql     10 tables
-  ingest.py      prix Yahoo + news Hacker News → ClickHouse
+  ingest.py      prix Yahoo + news (Hacker News, ou Google News FR + mistral-embed) → ClickHouse
   forecast.py    prévisions glissantes en lot, métriques, choix du modèle sur le développement
   agents.py      agent erreurs, analyste news, agent produit (Mistral, Langfuse)
   loop.py        boucle jour par jour, rapport d'erreurs, recommandation
   eval.py        scores d'évaluation (étiquettes humaines, injection)
   approve.py     porte humaine
-  data/          CSV de secours (prix, news quotidiennes) et identifiants des derniers runs
-  reports/       error_report.md, log du dernier run
-  eval/          labels_template.csv à remplir par un humain
+  data/          CSV de secours (prix, news ; suffixe _LVMH pour le POC) et identifiants des derniers runs
+  reports/       error_report.md, error_report_LVMH.md, log du dernier run
+  eval/          labels_template.csv, labels_template_LVMH.csv à remplir par un humain
 archive/         préparation avant l'événement (projet Bluesky abandonné, tests de connexion)
 ```
 
-## 11. Ce qui a été préparé avant, et ce qui est nouveau
+## 12. Ce qui a été préparé avant, et ce qui est nouveau
 
 - **Avant l'événement (4/12)** :
   - installation de l'environnement et création des comptes ;
@@ -184,9 +245,10 @@ archive/         préparation avant l'événement (projet Bluesky abandonné, te
   - le backtest, les agents et l'évaluation.
 - Des assistants de code IA (Claude Code, ChatGPT) ont aidé à écrire le code.
 
-## 12. Limites
+## 13. Limites
 
-- Un seul actif (le CAC 40) et une seule source de news. Hacker News est surtout tech et crypto, donc imparfait pour un indice français.
+- Deux actifs seulement. Pour le CAC 40, Hacker News est surtout tech et crypto, donc imparfait pour un indice français.
+- Le POC LVMH ne compte que 50 jours de test, trop peu pour départager les modèles. Le ton des titres vient d'une simple comparaison avec des phrases d'ancrage, et le flux Google News est plafonné à 100 titres par requête.
 - Le test final dure 250 jours. On ne sait pas exactement quelles périodes Timestral a vues pendant son entraînement : la partie la plus récente du test est la plus sûrement hors échantillon.
 - L'assurance est simplifiée (règle sur q05), et la prime n'est pas un prix de marché.
 - Les données sont dans un ClickHouse local pendant l'événement (réseau), et pas encore dans ClickHouse Cloud.

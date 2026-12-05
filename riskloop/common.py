@@ -1,4 +1,10 @@
-"""Shared settings and helpers for RiskLoop (see ../ARCHITECTURE.md and ../PLAN_EQUIPE.md)."""
+"""Shared settings and helpers for RiskLoop (see ../ARCHITECTURE.md).
+
+Choose the asset with the environment variable RISKLOOP_ASSET (default CAC40):
+  CAC40  CAC 40 index, 1 155 trading days, 512-day context, Hacker News covariates
+  LVMH   LVMH (MC.PA), proof of concept on 100 trading days: days 1-50 = context, forecasts for days 51-100,
+         French Google News headlines turned into numbers with mistral-embed
+"""
 import os
 import uuid
 from pathlib import Path
@@ -9,18 +15,40 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT.parent / ".env")
 
-ASSET_ID = "CAC40"
-YAHOO_SYMBOL = "^FCHI"
-PRICE_START = "2022-06-01"          # ~1150 trading days up to today
-CONTEXT = 512                       # trading days of history per forecast
-TEST_DAYS = 250                     # last forecasts = final test (code frozen); the rest = development
+ASSETS = {
+    "CAC40": {
+        "name": "CAC 40", "yahoo": "^FCHI", "price_start": "2022-06-01", "n_days": None,
+        "context": 512, "expanding": False, "test_days": 250, "hist_window": 250,
+        "news_source": "hackernews", "news_label": "Hacker News (anglais, tech et économie)",
+        "news_features": ["log_fin", "log_stress", "share_stress", "log_stress_score"],
+        "default_model": None, "k_dev": 8, "k_test": 6,
+        "investor": "Claire, 100 000 EUR investis sur un fonds indiciel CAC 40",
+    },
+    "LVMH": {
+        "name": "LVMH (MC.PA, valeur du CAC 40)", "yahoo": "MC.PA", "price_start": "2026-06-01", "n_days": 100,
+        "context": 50, "expanding": True, "test_days": 50, "hist_window": None,
+        "news_source": "googlenews_fr_lvmh", "news_label": "Google News, titres en français sur LVMH",
+        "news_features": ["log_n_articles", "tone_mean", "share_negative"],
+        "default_model": "timestral_news", "k_dev": 0, "k_test": 8,
+        "investor": "Claire, 100 000 EUR investis en actions LVMH",
+    },
+}
+ASSET_ID = os.getenv("RISKLOOP_ASSET", "CAC40").upper()
+CFG = ASSETS[ASSET_ID]
+SUFFIX = "" if ASSET_ID == "CAC40" else f"_{ASSET_ID}"     # keeps the CAC 40 file names unchanged
+
+YAHOO_SYMBOL = CFG["yahoo"]
+PRICE_START = CFG["price_start"]
+CONTEXT = CFG["context"]            # minimum history before the first forecast
+TEST_DAYS = CFG["test_days"]        # last forecasts = final test (code frozen); the rest = development
+NEWS_FEATURES = CFG["news_features"]
 TIMESTRAL_CKPT = os.getenv("TIMESTRAL_CKPT", "mistralai/Timestral-209M")
 QUANTILES = {"q01": 0.01, "q05": 0.05, "q10": 0.10, "q50": 0.50, "q90": 0.90, "q95": 0.95, "q99": 0.99}
 QCOLS = list(QUANTILES)
 MODELS = ["hist_sim", "ewma", "timestral", "timestral_news"]
-NEWS_FEATURES = ["log_fin", "log_stress", "share_stress", "log_stress_score"]
 MISTRAL_LARGE = os.getenv("MISTRAL_LARGE", "mistral-large-latest")   # check the exact Large 4 id
 MISTRAL_SMALL = os.getenv("MISTRAL_SMALL", "mistral-small-latest")
+MISTRAL_EMBED = os.getenv("MISTRAL_EMBED", "mistral-embed")
 LABELS = ["NEWS_SHOCK", "MODEL_MISS", "DATA_ISSUE", "UNKNOWN"]
 SUGGESTIONS = ["ADD_NEWS_COVARIATES", "LONGER_CONTEXT", "SIMPLER_MODEL", "CHECK_DATA", "NONE"]
 PORTFOLIO_EUR = 100_000
@@ -52,8 +80,12 @@ def new_run_id() -> str:
 
 
 def last_run(kind: str) -> str:
-    return (DATA_DIR / f"last_{kind}_run.txt").read_text().strip()
+    return (DATA_DIR / f"last_{kind}_run{SUFFIX}.txt").read_text().strip()
 
 
 def save_run(kind: str, run_id: str) -> None:
-    (DATA_DIR / f"last_{kind}_run.txt").write_text(run_id)
+    (DATA_DIR / f"last_{kind}_run{SUFFIX}.txt").write_text(run_id)
+
+
+def chosen_model_path() -> Path:
+    return DATA_DIR / f"chosen_model{SUFFIX}.txt"
