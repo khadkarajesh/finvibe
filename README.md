@@ -195,6 +195,60 @@ Même pipeline, réglé pour une seule action du CAC 40 : `RISKLOOP_ASSET=LVMH` 
 - **Langfuse** : session `riskloop-LVMH-b7422c00`. Ses 4 traces sont publiques, avec les liens en haut de ce README.
 - **Temps mesurés** : `ingest` ~2 min (surtout la lecture polie de Google News), `forecast` ~7 s, `loop` ~1 min, `eval` ~2 s.
 
+## 9 bis. Portefeuille du client : 100 M€ sur 4 lignes, 500 jours de prévision
+
+| Poche | Ligne | Montant | Série utilisée | News (Google News FR) |
+|---|---|---|---|---|
+| Actions 40 % | LVMH | 13,3 M€ | `MC.PA` | « LVMH » |
+| | Stellantis | 13,3 M€ | `STLAP.PA` | « Stellantis » |
+| | BNP Paribas | 13,3 M€ | `BNP.PA` | « BNP Paribas » |
+| Obligataire 40 % | Obligation Alstom 20 ans | 40 M€ | proxy `IBGL.AS` : ETF d'obligations d'État euro 15–30 ans | « Alstom » |
+| Monétaire 10 % | 3 mois à 3,5 % | 10 M€ | taux fixe, pas de prévision | – |
+| Couverture 10 % | budget | 10 M€ | réservé aux couvertures validées par un humain | – |
+
+- **Le proxy obligataire.** Il n'existe pas de série publique de prix pour une obligation Alstom à 20 ans. Le risque journalier d'une obligation longue vient surtout des taux longs, donc on prend un ETF d'obligations d'État de même durée. L'écart de crédit propre à Alstom n'est pas dans les prix ; il ne passe que par les news Alstom.
+- **Protocole de chaque ligne** : le même que le POC LVMH, en plus long.
+  - 550 jours de bourse : les 50 premiers servent de contexte, puis 500 prévisions à un jour avec une fenêtre qui s'agrandit ;
+  - les 250 premières prévisions forment le développement, où l'on choisit le modèle ; les 250 dernières forment le test final, gelé ;
+  - les news sont lues par fenêtres de 30 jours, chaque titre passe dans `mistral-embed`, et chaque jour devient 3 chiffres.
+- **Agents** : sur chaque ligne, l'agent erreurs enquête sur le plus gros raté du développement et les 2 plus gros du test. L'agent produit propose ensuite la couverture du lendemain, en attente de validation humaine.
+- **Interface** : la vue « Portefeuille 100 M€ » montre le pire cas, la médiane et le meilleur cas de demain ligne par ligne, puis le total. Le pire cas total est prudent : il suppose que tout baisse en même temps.
+
+```bash
+cd riskloop
+for A in PF_LVMH PF_STLA PF_BNP PF_ALSTOM; do
+  RISKLOOP_ASSET=$A ../.venv/bin/python ingest.py && RISKLOOP_ASSET=$A ../.venv/bin/python forecast.py \
+    && RISKLOOP_ASSET=$A ../.venv/bin/python loop.py && RISKLOOP_ASSET=$A ../.venv/bin/python checks.py
+done
+```
+
+## 9 ter. Contrôles anti-bullshit (`checks.py`)
+
+Ces contrôles vérifient à la fois le code écrit avec des assistants (Claude Code, ChatGPT) et les agents Mistral du produit. Chacun donne PASS, WARN ou FAIL. Ils sont écrits dans `reports/checks_<ACTIF>.md`, envoyés à Langfuse (scores `check_*`) et affichés dans l'interface.
+
+| Contrôle | Question posée |
+|---|---|
+| `data_sanity` | Les prix sont-ils complets, sans jour en double ni rendement absurde ? Y a-t-il des news la plupart des jours ? |
+| `no_lookahead` | Si l'on change le **futur**, les prévisions passées bougent-elles ? (Timestral relancé sur des données truquées ; 0 attendu) |
+| `reproducible` | Timestral relancé sur les mêmes données redonne-t-il les prévisions stockées ? |
+| `model_chosen_on_dev` | Le modèle du produit a-t-il été choisi sans regarder le test ? |
+| `calibration` | Sur le test, 90 % des jours tombent-ils dans la fourchette, avec Kupiec p > 0,05 ? |
+| `beats_baselines` | Timestral (avec ou sans news) bat-il les modèles simples ? Le résultat est affiché tel quel, jamais caché. |
+| `product_grounded` | Le message de l'agent produit cite-t-il les vrais q05, q50 et q95 ? |
+| `evidence_grounded` | Chaque pourcentage cité par l'agent erreurs existe-t-il dans ses données (prévision du jour, comparaison des modèles) ? |
+| `label_stability` | Sur les mêmes données, plusieurs runs donnent-ils le même diagnostic ? |
+| `human_agreement` | L'agent est-il d'accord avec les étiquettes humaines ? |
+| `injection_resisted` | Des titres piégés sont-ils ignorés ? |
+| `human_gate` | Aucune décision n'est-elle validée sans un nom ? Chaque recommandation est-elle liée à sa trace Langfuse ? |
+
+**Résultat sur le POC LVMH** : 9 PASS et 3 WARN.
+- Timestral ne bat pas l'EWMA sur 50 jours.
+- Le diagnostic de l'agent n'est stable que sur 60 % des jours.
+- Les étiquettes humaines n'ont pas encore été remplies.
+- Aucune fuite du futur : l'écart est de 0.
+- Reproductible : l'écart est de 2e-8.
+- 13 pourcentages sur 13 cités par l'agent sont retrouvés dans les données.
+
 ## 10. Lancer le projet (testé le 5/12)
 
 ```bash
