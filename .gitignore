@@ -1,3 +1,7 @@
 .env
 .venv/
 __pycache__/
+cache/
+series_hourly.csv
+test_day.csv
+extract.py
