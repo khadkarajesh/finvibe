@@ -27,7 +27,7 @@ Tu aides **une** personne. Demande-lui son rôle (A, B, Qi ou D) si elle ne l'a 
 - [x] Modèle choisi sur le développement : `timestral_news`. Les news corrigent la calibration (le test de Kupiec passe de 0,026 à 0,59).
 - [x] Boucle : 73 exceptions. 14 enquêtes de l'agent erreurs (Mistral Large et Small), rapport dans `riskloop/reports/error_report.md`.
 - [x] Agent produit : recommandation pour le 07/12/2026 en `PENDING_APPROVAL`.
-- [x] Langfuse : traces `forecast_run`, `riskloop_run` et `evaluation`, scores, et `injection_resisted = 1`.
+- [x] Langfuse : une session par run avec les traces `forecast_run`, `riskloop_loop`, `riskloop_decision` et `evaluation`, des scores, et `injection_resisted = 1`.
 - [ ] Porte humaine (`approve.py`) : **à faire pendant la démo, par un humain**.
 - [ ] `label_accuracy` : il faut les étiquettes humaines (rôle B).
 - [ ] Données dans ClickHouse Cloud : uniquement avec un partage de connexion (rôle Qi).
@@ -72,7 +72,10 @@ Tu aides **une** personne. Demande-lui son rôle (A, B, Qi ou D) si elle ne l'a 
 
 ### D, Tech 2 : Langfuse, vidéo, soumission (14:45–16:00)
 
-- Vérifier dans Langfuse les traces `riskloop_run` et `evaluation`, ainsi que le coût par run. Trouver sur le Discord comment donner l'accès au jury.
+- Vérifier dans Langfuse la session `riskloop-LVMH-b7422c00` (4 traces) et le coût par run.
+- Le jury a confirmé qu'il faut partager Langfuse avec lui. Deux façons :
+  - inviter ses membres dans le projet (Settings → Members, rôle Viewer) ;
+  - rendre publiques les traces clés (bouton Share sur chaque trace) et mettre ces liens dans la soumission.
 - Enregistrer la vidéo à 15:20 (§3).
 - Relire le README, pousser le dernier commit, puis soumettre avant 15:50 : lien du dépôt, vidéo, lien Langfuse.
 
