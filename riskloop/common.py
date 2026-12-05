@@ -34,6 +34,32 @@ ASSETS = {
         "investor": "Claire, 100 000 EUR investis en actions LVMH",
     },
 }
+
+# ---- Portfolio of the fictive client (100 M EUR): 40 % equity, 40 % bond, 10 % money market, 10 % hedging budget.
+# Each line: last 550 trading days, days 1-50 = context, 500 one-day forecasts (dev 250 then test 250, frozen),
+# French Google News headlines on the issuer, turned into numbers with mistral-embed.
+PORTFOLIO_TOTAL_EUR = 100_000_000
+PORTFOLIO = {
+    "PF_LVMH": {"name": "LVMH (action)", "yahoo": "MC.PA", "query": "LVMH", "weight": 40 / 3},
+    "PF_STLA": {"name": "Stellantis (action)", "yahoo": "STLAP.PA", "query": "Stellantis", "weight": 40 / 3},
+    "PF_BNP": {"name": "BNP Paribas (action)", "yahoo": "BNP.PA", "query": "BNP Paribas", "weight": 40 / 3},
+    "PF_ALSTOM": {"name": "Obligation Alstom 20 ans (proxy : ETF obligations euro 15-30 ans, IBGL.AS)",
+                  "yahoo": "IBGL.AS", "query": "Alstom", "weight": 40},
+}
+MONEY_MARKET = {"name": "Monétaire 3 mois à 3,5 %", "weight": 10, "rate": 0.035}
+HEDGE_BUDGET = {"name": "Budget de couverture", "weight": 10}
+for _id, _p in PORTFOLIO.items():
+    _eur = PORTFOLIO_TOTAL_EUR * _p["weight"] / 100
+    ASSETS[_id] = {
+        "name": _p["name"], "yahoo": _p["yahoo"], "price_start": "2024-01-01", "n_days": 550,
+        "context": 50, "expanding": True, "test_days": 250, "hist_window": None,
+        "news_source": f"gnews_fr_{_id.lower()}", "news_query": _p["query"], "news_step_days": 30,
+        "news_label": f"Google News, titres en français sur {_p['query']}",
+        "news_features": ["log_n_articles", "tone_mean", "share_negative"],
+        "default_model": None, "k_dev": 1, "k_test": 2, "position_eur": _eur,
+        "investor": f"un client avec un portefeuille de 100 M EUR, dont {_eur / 1e6:.1f} M EUR sur {_p['name']}",
+    }
+ASSETS["LVMH"]["news_query"] = "LVMH"
 ASSET_ID = os.getenv("RISKLOOP_ASSET", "CAC40").upper()
 CFG = ASSETS[ASSET_ID]
 SUFFIX = "" if ASSET_ID == "CAC40" else f"_{ASSET_ID}"     # keeps the CAC 40 file names unchanged

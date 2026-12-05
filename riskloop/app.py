@@ -11,7 +11,8 @@ import pandas as pd
 import streamlit as st
 
 from approve import record_decision
-from common import ASSETS, DATA_DIR, PORTFOLIO_EUR, QUANTILES, ch
+from common import (ASSETS, DATA_DIR, HEDGE_BUDGET, MONEY_MARKET, PORTFOLIO, PORTFOLIO_EUR, PORTFOLIO_TOTAL_EUR, QUANTILES,
+                    REPORTS_DIR, ch)
 
 # reference categorical palette (fixed order) + reserved status red for misses
 BLUE, ORANGE, AQUA, YELLOW = "#257de0", "#f47230", "#00b894", "#f2a600"
@@ -30,8 +31,84 @@ def pct(x, d=2):
     return f"{x * 100:+.{d}f} %".replace(".", ",")
 
 
-def eur(x):
-    return f"{x * PORTFOLIO_EUR:+,.0f} €".replace(",", " ")
+POS = PORTFOLIO_EUR          # amount invested in the asset shown (set below from the asset settings)
+
+
+def eur(x, pos=None):
+    return f"{x * (POS if pos is None else pos):+,.0f} €".replace(",", " ")
+
+
+def checks_table(suffix):
+    """Anti-bullshit checks written by checks.py (reports/checks<SUFFIX>.md)."""
+    p = REPORTS_DIR / f"checks{suffix}.md"
+    if not p.exists():
+        return None
+    rows = [l.strip("|").split("|") for l in p.read_text().splitlines() if l.startswith("| ") and "Contrôle" not in l]
+    return pd.DataFrame([[x.strip() for x in r] for r in rows if len(r) == 3], columns=["Contrôle", "Résultat", "Détail"])
+
+
+def portfolio_page():
+    st.title("RiskLoop · Portefeuille de 100 M€")
+    st.caption("40 % actions (LVMH, Stellantis, BNP Paribas), 40 % obligation Alstom 20 ans, 10 % monétaire 3 mois à 3,5 %, "
+               "10 % budget de couverture. Chaque ligne : 550 jours de bourse, Timestral et Timestral + News, 500 prévisions à un jour.")
+    c = ch()
+    rows, perf, chk = [], [], []
+    for aid, p in PORTFOLIO.items():
+        sfx = f"_{aid}"
+        try:
+            fr = (DATA_DIR / f"last_forecast_run{sfx}.txt").read_text().strip()
+            lr = (DATA_DIR / f"last_loop_run{sfx}.txt").read_text().strip()
+            chosen_ = (DATA_DIR / f"chosen_model{sfx}.txt").read_text().strip()
+        except FileNotFoundError:
+            rows.append({"Ligne": p["name"], "Poids": f"{p['weight']:.1f} %", "Montant": PORTFOLIO_TOTAL_EUR * p["weight"] / 100,
+                         "Modèle": "pas encore calculé"})
+            continue
+        pos = ASSETS[aid]["position_eur"]
+        nx = c.query_df("SELECT q05, q50, q95, target_date FROM forecasts WHERE run_id = {r:String} AND model = {m:String} "
+                        "AND period = 'next'", parameters={"r": fr, "m": chosen_})
+        rec = c.query_df("SELECT hedge_ratio_pct, status FROM recommendations FINAL WHERE run_id = {l:String} "
+                         "ORDER BY made_at DESC LIMIT 1", parameters={"l": lr})
+        q = nx.iloc[0]
+        rows.append({"Ligne": p["name"], "Poids": f"{p['weight']:.1f} %", "Montant": pos, "Modèle": NAME.get(chosen_, chosen_),
+                     "Pire cas 5 % (€)": q.q05 * pos, "Médiane (€)": q.q50 * pos, "Meilleur cas 95 % (€)": q.q95 * pos,
+                     "Couverture proposée": f"{int(rec.hedge_ratio_pct.iloc[0])} %" if not rec.empty else "–",
+                     "Statut": rec.status.iloc[0] if not rec.empty else "–"})
+        sm = c.query_df("SELECT model, coverage_90, pinball_mean FROM backtest_summary WHERE run_id = {r:String} AND period = 'test'",
+                        parameters={"r": fr}).set_index("model")
+        perf.append({"Ligne": p["name"], "Couverture 90 % (Timestral + News)": round(sm.loc["timestral_news", "coverage_90"], 2),
+                     "Pinball Timestral (pb)": round(sm.loc["timestral", "pinball_mean"] * 1e4, 2),
+                     "Pinball Timestral + News (pb)": round(sm.loc["timestral_news", "pinball_mean"] * 1e4, 2),
+                     "Meilleure référence (pb)": round(sm.loc[["hist_sim", "ewma"], "pinball_mean"].min() * 1e4, 2),
+                     "Les news aident ?": "oui" if sm.loc["timestral_news", "pinball_mean"] < sm.loc["timestral", "pinball_mean"] else "non"})
+        t = checks_table(sfx)
+        if t is not None:
+            chk.append({"Ligne": p["name"], **t.Résultat.value_counts().reindex(["PASS", "WARN", "FAIL"], fill_value=0).to_dict()})
+    mm = PORTFOLIO_TOTAL_EUR * MONEY_MARKET["weight"] / 100
+    carry = mm * MONEY_MARKET["rate"] / 252
+    rows.append({"Ligne": MONEY_MARKET["name"], "Poids": f"{MONEY_MARKET['weight']} %", "Montant": mm, "Modèle": "taux fixe, pas de prévision",
+                 "Pire cas 5 % (€)": carry, "Médiane (€)": carry, "Meilleur cas 95 % (€)": carry})
+    rows.append({"Ligne": HEDGE_BUDGET["name"], "Poids": f"{HEDGE_BUDGET['weight']} %",
+                 "Montant": PORTFOLIO_TOTAL_EUR * HEDGE_BUDGET["weight"] / 100, "Modèle": "réservé aux couvertures validées par un humain"})
+    tab = pd.DataFrame(rows)
+    worst, med = tab["Pire cas 5 % (€)"].sum(skipna=True), tab["Médiane (€)"].sum(skipna=True)
+    k1, k2, k3 = st.columns(3)
+    k1.metric("Valeur du portefeuille", f"{PORTFOLIO_TOTAL_EUR / 1e6:.0f} M€")
+    k2.metric("Pire cas demain (prudent)", f"{worst:+,.0f} €".replace(",", " "),
+              help="Somme des pires cas à 5 % de chaque ligne : on suppose que tout baisse en même temps (corrélation 1), "
+                   "c'est donc une borne prudente.")
+    k3.metric("Médiane demain", f"{med:+,.0f} €".replace(",", " "))
+    st.subheader("Demain, ligne par ligne")
+    st.dataframe(tab, hide_index=True, width="stretch", column_config={
+        k: st.column_config.NumberColumn(format="%+,.0f €") for k in ("Pire cas 5 % (€)", "Médiane (€)", "Meilleur cas 95 % (€)")}
+        | {"Montant": st.column_config.NumberColumn(format="%,.0f €")})
+    st.caption("Choisissez une ligne dans la barre de gauche pour voir ses graphiques, ses agents et valider sa couverture.")
+    if perf:
+        st.subheader("Timestral ou Timestral + News, sur les 250 jours de test de chaque ligne")
+        st.dataframe(pd.DataFrame(perf), hide_index=True, width="stretch")
+    if chk:
+        st.subheader("Contrôles anti-bullshit (checks.py)")
+        st.dataframe(pd.DataFrame(chk), hide_index=True, width="stretch")
+    st.caption("Simulation d'aide à la décision, pas un conseil en investissement. Aucune transaction n'est exécutée.")
 
 
 @st.cache_data(ttl=30)
@@ -87,8 +164,14 @@ def band_chart(d, model, ydom):
 
 # ------------------------------------------------------------------ sidebar
 st.sidebar.title("RiskLoop")
-asset = st.sidebar.radio("Actif", ["LVMH", "CAC40"], format_func=lambda a: ASSETS[a]["name"])
+choices = ["PORTEFEUILLE", *PORTFOLIO, "LVMH", "CAC40"]
+labels = {"PORTEFEUILLE": "Portefeuille 100 M€", "LVMH": "LVMH, POC 100 jours", "CAC40": "CAC 40 (indice)"}
+asset = st.sidebar.radio("Vue", choices, format_func=lambda a: labels[a] if a in labels else "· " + ASSETS[a]["name"].split(" (")[0])
+if asset == "PORTEFEUILLE":
+    portfolio_page()
+    st.stop()
 cfg = ASSETS[asset]
+POS = cfg.get("position_eur", PORTFOLIO_EUR)
 suffix = "" if asset == "CAC40" else f"_{asset}"
 try:
     fc_run = (DATA_DIR / f"last_forecast_run{suffix}.txt").read_text().strip()
@@ -247,3 +330,10 @@ url = trace_url(rec.iloc[0].trace_id) if not rec.empty else None
 sess = rec.iloc[0].session_id if not rec.empty else ""
 k3.markdown(f"**Langfuse**  \n" + (f"[trace de la décision]({url})" if url else "trace non liée (run antérieur)")
             + (f"  \nsession `{sess}`" if sess else ""))
+
+st.subheader("6. Contrôles anti-bullshit")
+t = checks_table(suffix)
+if t is None:
+    st.info(f"Pas encore de contrôles : lancer RISKLOOP_ASSET={asset} python checks.py")
+else:
+    st.dataframe(t, hide_index=True, width="stretch", column_config={"Détail": st.column_config.TextColumn(width="large")})

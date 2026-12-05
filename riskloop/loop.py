@@ -127,11 +127,11 @@ def main(a):
         recent = c.query("SELECT toString(seen), title FROM news_articles WHERE source = {s:String} ORDER BY seen DESC LIMIT 8",
                          parameters={"s": CFG["news_source"]}).result_rows
         context = {
-            "asset": CFG["name"], "investor": CFG["investor"], "news_source": CFG["news_label"], "portfolio_eur": PORTFOLIO_EUR, "next_trading_day": str(n.target_date),
+            "asset": CFG["name"], "investor": CFG["investor"], "news_source": CFG["news_label"], "position_eur": CFG.get("position_eur", PORTFOLIO_EUR), "next_trading_day": str(n.target_date),
             "chosen_model": chosen, "chosen_because": ("plus petite perte pinball sur la période de développement" if (steps.period == "dev").any()
                                else "fixé à l'avance : pas de période de développement"),
             "next_day_forecast_pct": {k: round(float(n[k]) * 100, 3) for k in ("q05", "q50", "q95")},
-            "next_day_forecast_eur": {k: round(float(n[k]) * PORTFOLIO_EUR) for k in ("q05", "q50", "q95")},
+            "next_day_forecast_eur": {k: round(float(n[k]) * CFG.get("position_eur", PORTFOLIO_EUR)) for k in ("q05", "q50", "q95")},
             "other_models_next_day_q05_pct": {m: round(float(nxt.loc[m, "q05"]) * 100, 3) for m in MODELS},
             "backtest": summ.round(5).to_dict("records"),
             "test_period_days": int((steps.period == "test").sum()),

@@ -124,7 +124,7 @@ def _get_polite(url, cache, tries=6):
 
 def fetch_google_news_fr(query, start, end, step_days=7):
     """French Google News RSS, in weekly windows (each answer is capped at about 100 items; ~30 per week here)."""
-    cache_dir = DATA_DIR / "news_cache" / query
+    cache_dir = DATA_DIR / "news_cache" / f"{query}_{step_days}d"
     cache_dir.mkdir(parents=True, exist_ok=True)
     rows, d = [], pd.Timestamp(start)
     while d <= pd.Timestamp(end):
@@ -148,7 +148,7 @@ def fetch_google_news_fr(query, start, end, step_days=7):
     return df[(df.seen >= pd.Timestamp(start)) & (df.seen < pd.Timestamp(end) + pd.Timedelta(days=1))]
 
 
-def embed_tone(titles):
+def embed_tone(titles, pos_anchors=POS_ANCHORS, neg_anchors=NEG_ANCHORS):
     """mistral-embed on every headline; tone = cos(headline, good-news centroid) - cos(headline, bad-news centroid)."""
     import os
     from langfuse import get_client
@@ -174,18 +174,31 @@ def embed_tone(titles):
     from common import lf_context
     with lf_context("ingest"), \
             lf.start_as_current_observation(name="news_embedding_tone", as_type="chain", input={"n_titles": len(titles)}):
-        pos, neg = emb(POS_ANCHORS).mean(0), emb(NEG_ANCHORS).mean(0)
+        pos, neg = emb(pos_anchors).mean(0), emb(neg_anchors).mean(0)
         H = emb(list(titles))
         tone = H @ pos / np.linalg.norm(pos) - H @ neg / np.linalg.norm(neg)
     lf.flush()
     return tone
 
 
-def load_news_lvmh(c, px):
+def anchors(co):
+    """Good-news / bad-news anchor sentences; LVMH keeps its original luxury sentences (POC unchanged)."""
+    if co == "LVMH":
+        return POS_ANCHORS, NEG_ANCHORS
+    return ([f"{co} publie des résultats record et l'action s'envole en Bourse",
+             f"Résultats meilleurs que prévu pour {co}, les investisseurs saluent la croissance",
+             f"{co} termine en forte hausse à la Bourse de Paris"],
+            [f"L'action {co} chute après des résultats décevants",
+             f"{co} lance un avertissement sur ses résultats, le titre plonge",
+             f"{co} recule nettement en Bourse, les investisseurs inquiets"])
+
+
+def load_news_google(c, px):
     start = px.date.min() - pd.Timedelta(days=3)
     end = pd.Timestamp.today().normalize()
-    arts = fetch_google_news_fr("LVMH", start.date(), end.date())
-    arts["tone"] = embed_tone(arts["title"].tolist())
+    co = CFG["news_query"]
+    arts = fetch_google_news_fr(co.replace(" ", "+"), start.date(), end.date(), step_days=CFG.get("news_step_days", 7))
+    arts["tone"] = embed_tone(arts["title"].tolist(), *anchors(co))
     arts["source"], arts["score"], arts["is_stress"] = CFG["news_source"], 0, (arts["tone"] < 0).astype(int)
     arts.to_csv(DATA_DIR / f"news_articles{SUFFIX}.csv", index=False)
     c.command(f"ALTER TABLE news_articles DELETE WHERE source = '{CFG['news_source']}'")
@@ -212,4 +225,4 @@ if __name__ == "__main__":
     if CFG["news_source"] == "hackernews":
         load_news_hackernews(c)
     else:
-        load_news_lvmh(c, px)
+        load_news_google(c, px)
