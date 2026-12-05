@@ -33,6 +33,18 @@ Ahead of Time · Mistral × ClickHouse · Paris, 5/12/2026
 
 **Voir ce que font les agents dans Langfuse** : onglet *Sessions*, ouvrir `riskloop-<ACTIF>-<run>` ; ou onglet *Traces*, filtrer par tag (`PF_LVMH`, `loop`, `decision`…). Dans `riskloop_loop`, chaque jour investigué montre l'agent erreurs, ses appels d'outils et l'analyste news ; les scores (couverture, pinball, `check_*`, `human_decision`) sont dans l'onglet *Scores*, et le coût par run se lit sur la session.
 
+## 0. Rendu du hackathon : où trouver chaque preuve
+
+| Exigence (slides) | Où la voir | État |
+|---|---|---|
+| Timestral fait la prévision, Mistral Large 4 décide | `forecast.py` (Timestral-209M) ; `agents.py` (`mistral-large-latest` = `mistral-large-4`, vérifié par l'API) | ✅ |
+| Tout dans ClickHouse : données, chaque prévision (date, taille du modèle), chaque sortie d'agent | tables `forecasts` (`made_at`, `model_size`, `config`), `agent_outputs`, `loop_steps`, `recommendations`, `policy_results` | ✅ |
+| Chaque run d'agent dans Langfuse, au moins un score, coût par run | une session par run ; scores `check_*`, `injection_resisted`, `human_decision`, `run_cost_usd` ; coût de chaque appel Mistral | ✅ |
+| Backtest sur une fenêtre jamais vue, écart mesuré | prévisions : section 5, 9 et 9 bis ; décision de couverture : section 9 quater | ✅ |
+| Rien sans supervision humaine | recommandations `PENDING_APPROVAL` ; `approve.py` ou les boutons de l'app | ✅ |
+| Dire ce qui est nouveau | section 12 | ✅ |
+| Soumission : dépôt + vidéo + lien Langfuse | dépôt : ce README ; liens Langfuse publics ci-dessus ; vidéo : faite par l'équipe | vidéo à vérifier |
+
 ## 1. Le produit en une phrase
 
 Pour un particulier fictif (100 000 € sur un fonds indiciel CAC 40), RiskLoop donne la **fourchette de rendement du prochain jour de bourse**, dit **à quel point cette fourchette est fiable** (mesuré sur un an de test), **explique les ratés passés** et propose une couverture **qu'un humain valide ou refuse**.
@@ -155,7 +167,22 @@ Une **session Langfuse par run de prévision** (`riskloop-<ACTIF>-<run>`) regrou
 
 - **Filtres** : chaque trace porte les tags `<ACTIF>` et `<étape>` (forecast, loop, decision, eval, ingest), et sa *version* est le commit Git du code qui l'a produite.
 - **Lien avec ClickHouse** : la table `recommendations` garde `trace_id` et `session_id`. On passe ainsi d'une recommandation à sa trace.
-- **Coût par run** : Langfuse le calcule à partir des tokens de chaque appel Mistral.
+- **Comment tout voir dans Langfuse** (cloud.langfuse.com, projet de l'équipe) :
+  1. Onglet **Sessions**. Ouvrir par exemple `riskloop-PF_LVMH-6cbe13de` : la prévision, la boucle des agents, la décision et les contrôles s'affichent dans l'ordre, avec leur durée et leur coût.
+  2. Cliquer sur une trace pour voir l'arbre des étapes. Dans `riskloop_loop`, chaque jour enquêté contient :
+     - l'agent erreurs (type *agent*) ;
+     - ses appels Mistral (type *generation*), avec le prompt, la réponse, les tokens et le coût ;
+     - ses outils (`tool:get_day_context`, `tool:compare_models`, `tool:investigate_news`), avec l'analyste news à l'intérieur ;
+     - le diagnostic final.
+  3. Onglet **Tracing**, puis filtrer par tag : un actif (`PF_LVMH`, `LVMH`, `CAC40`…) ou une étape (`forecast`, `loop`, `decision`, `checks`, `eval`).
+  4. Onglet **Scores** : les contrôles `check_*`, `injection_resisted`, `run_cost_usd`, `hedge_ratio_pct`, et `human_decision` dès qu'un humain valide ou refuse.
+  5. Onglet **Dashboards** (ou **Home**) : le coût, les tokens et la latence par modèle et par jour.
+- **Coût par run** : chaque appel Mistral envoie son coût à Langfuse, au tarif officiel en dollars par million de tokens.
+  - tarifs : Large 4 à 0,7 $ en entrée et 2,1 $ en sortie, Small à 0,15 $ et 0,6 $, embed à 0,1 $ ;
+  - `loop.py` recalcule le coût du run en SQL et l'envoie dans le score `run_cost_usd` ;
+  - résultat : de 0,011 $ à 0,042 $ par run de boucle (0,013 $ pour LVMH dans le portefeuille ; Langfuse affiche 0,0129 $ pour la même session) ;
+  - les runs antérieurs au 05/12 vers 16:00 n'ont pas de coût dans Langfuse, mais on le retrouve en SQL à partir de `agent_outputs`.
+
 - **Hors Langfuse** : les agents de code qui ont construit le produit (Claude Code, ChatGPT) n'y sont pas. On les vérifie par le code, les tests et l'historique Git.
 
 ## 9. Preuve de concept LVMH : 100 jours, news en français
@@ -292,6 +319,29 @@ Ces contrôles vérifient à la fois le code écrit avec des assistants (Claude 
 - Aucune fuite du futur : l'écart est de 0.
 - Reproductible : l'écart est de 2e-8.
 - 13 pourcentages sur 13 cités par l'agent sont retrouvés dans les données.
+
+## 9 quater. Backtest de la décision de couverture (`policy_backtest.py`, SQL ClickHouse)
+
+La prévision peut être bien calibrée et la décision mauvaise. On rejoue donc la règle de couverture sur la période de test gelée, et on la compare à « sans couverture » et à « toujours 50 % ».
+- **L'instrument** : une assurance d'un jour qui couvre une part h de la perte.
+- **La prime** : la perte moyenne avant le test, × 1,2. Assurer tous les jours coûte donc plus cher que ne rien faire en moyenne : la règle ne gagne que si la prévision choisit les bons jours.
+- **Le calcul** : tout se fait en une requête SQL (`ARRAY JOIN` sur les politiques), et les résultats vont dans la table `policy_results`.
+
+| Ligne | Jours assurés par la règle | Règle contre « sans couverture » | Pire jour sans → avec la règle |
+|---|---|---|---|
+| CAC 40 (100 k€) | 13 / 250 | **+1 180 €** économisés | −3 460 € → −3 460 € |
+| LVMH (13,3 M€) | 250 / 250 | −3,49 M€ | −1,05 M€ → −0,21 M€ |
+| Stellantis (13,3 M€) | 250 / 250 | **+4,50 M€** | −3,37 M€ → −0,16 M€ |
+| BNP Paribas (13,3 M€) | 249 / 250 | −3,33 M€ | −0,65 M€ → −0,36 M€ |
+| Obligation Alstom (40 M€) | 0 / 250 | 0 € | inchangé |
+| LVMH POC (100 k€) | 49 / 50 | −24 044 € | −2 723 € → −1 801 € |
+
+- **Lecture honnête** :
+  - les seuils de la règle (q05 ≤ −2 % ou −2,5 %) ont été fixés pour un **indice**. Sur le CAC 40, la règle est sélective et rentable ;
+  - sur des actions seules, deux à trois fois plus volatiles, elle assure presque tous les jours. Elle devient alors « toujours couvert » : elle coupe les pires jours, mais paie trop de primes, sauf sur Stellantis, qui a connu un krach pendant le test ;
+  - pour l'obligation, elle ne se déclenche jamais.
+- **Correction à faire** : un seuil propre à chaque ligne, par exemple les 10 % de jours les plus risqués selon q05. Ce seuil doit être choisi sur la période de développement puis vérifié sur un test neuf. Le choisir sur ce test serait tricher.
+- Détail complet : `riskloop/reports/policy_backtest.md`.
 
 ## 10. Lancer le projet (testé le 5/12)
 
