@@ -1,0 +1,19 @@
+# Premiere liste de depart (japonais, recherche de sous-chaines). A relire et corriger par toi.
+# Attention aux faux positifs : j'ai evite les mots tres courants (ゴミ, ばか, 最低...).
+死ね
+殺すぞ
+消えろ
+くたばれ
+うざい
+キモい
+きもい
+気持ち悪い
+クズ
+カス
+ブス
+馬鹿
+アホ
+黙れ
+無能
+目障り
+消えて

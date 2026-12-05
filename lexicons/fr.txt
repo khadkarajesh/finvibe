@@ -1,0 +1,72 @@
+# Premiere liste de depart (francais). A relire et corriger par toi. Un terme par ligne.
+connard
+connasse
+salope
+ta gueule
+ferme ta gueule
+va te faire foutre
+pauvre type
+sale con
+enfoiré
+abruti
+crève
+va crever
+débile
+ordure
+imbécile
+minable
+dégage
+nul à chier
+sous-merde
+tu pues
+# --- Ajouts : variantes (pluriels, feminins) ---
+connards
+connasses
+salopes
+enfoirés
+enfoirée
+abrutis
+abrutie
+débiles
+ordures
+imbéciles
+minables
+sous-merdes
+crétin
+crétins
+crétine
+idiot
+idiots
+idiote
+# --- Ajouts : insultes courantes et abreviations ---
+pute
+putes
+sale pute
+fils de pute
+fdp
+ntm
+nique ta mère
+tg
+pourriture
+merdeux
+pauvre con
+pauvre conne
+gros con
+sale merde
+tête de con
+trou du cul
+# --- Ajouts : rejet et menaces ---
+ferme-la
+ferme la
+casse-toi
+casse toi
+va chier
+va mourir
+crève en enfer
+je vais te tuer
+je vais te défoncer
+tu mérites de mourir
+suicide-toi
+suicide toi
+tu devrais te suicider
+tu me dégoûtes
