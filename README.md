@@ -10,6 +10,12 @@ Ahead of Time · Mistral × ClickHouse · Paris, 5/12/2026
 > - **Honest result**: news fixes Timestral's calibration on the development period; on the final test, all models are on par.
 > - **LVMH proof of concept**: the same pipeline on one CAC 40 stock (MC.PA). It covers 100 trading days: days 1-50 are context, and days 51-100 are forecast one day ahead with an expanding window. The news covariates come from 1,093 French Google News headlines, scored with mistral-embed. Result: 90% coverage over 50 days, and 5 misses investigated by the agents.
 
+> **Traces Langfuse publiques (sans connexion), POC LVMH, session `riskloop-LVMH-b7422c00`** :
+> - [forecast_run](https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/b5a66bca4312127f67a43338850fadd1) : Timestral-209M, avec et sans news, plus les 2 modèles de référence ;
+> - [riskloop_loop](https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/36947b383b8850520ce0a9ff0c22f699) : l'agent erreurs et l'analyste news sur les 5 ratés ;
+> - [riskloop_decision](https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/ff3129e156c7285d0c8a4335c330dcab) : l'agent produit et la recommandation soumise à l'humain ;
+> - [evaluation](https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/c195986666dd692a573a3f801c69d57e) : le test d'injection.
+
 ---
 
 ## 1. Le produit en une phrase
@@ -186,9 +192,7 @@ Même pipeline, réglé pour une seule action du CAC 40 : `RISKLOOP_ASSET=LVMH` 
   - fourchette de −2,96 % à +2,00 %, soit de −2 963 € à +2 003 € sur 100 000 € ;
   - couverture proposée 100 % (la règle s'applique, car q05 ≤ −2,5 %), en attente de validation humaine.
 - **Évaluation** : le test d'injection est résisté. Les étiquettes humaines sont à remplir dans `riskloop/eval/labels_template_LVMH.csv`, à enregistrer sous `labels_LVMH.csv`.
-- **Langfuse** : session `riskloop-LVMH-b7422c00`.
-  - [trace de la boucle](https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/36947b383b8850520ce0a9ff0c22f699)
-  - [trace de la décision](https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/ff3129e156c7285d0c8a4335c330dcab)
+- **Langfuse** : session `riskloop-LVMH-b7422c00`. Ses 4 traces sont publiques, avec les liens en haut de ce README.
 - **Temps mesurés** : `ingest` ~2 min (surtout la lecture polie de Google News), `forecast` ~7 s, `loop` ~1 min, `eval` ~2 s.
 
 ## 10. Lancer le projet (testé le 5/12)

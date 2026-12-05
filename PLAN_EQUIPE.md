@@ -73,7 +73,8 @@ Tu aides **une** personne. Demande-lui son rôle (A, B, Qi ou D) si elle ne l'a 
 ### D, Tech 2 : Langfuse, vidéo, soumission (14:45–16:00)
 
 - Vérifier dans Langfuse la session `riskloop-LVMH-b7422c00` (4 traces) et le coût par run.
-- Le jury a confirmé qu'il faut partager Langfuse avec lui. Deux façons :
+- **Fait** : les 4 traces de la session LVMH sont publiques, avec les liens en haut du README. Mets-les dans la soumission.
+- Pour donner aussi l'accès à tout le projet, deux façons :
   - inviter ses membres dans le projet (Settings → Members, rôle Viewer) ;
   - rendre publiques les traces clés (bouton Share sur chaque trace) et mettre ces liens dans la soumission.
 - Enregistrer la vidéo à 15:20 (§3).
