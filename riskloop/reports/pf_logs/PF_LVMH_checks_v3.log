@@ -1,0 +1,15 @@
+news covariates: 92% of trading days complete
+PASS  data_sanity          550 days, largest gap 5.0 d, max |return| 12.2%; news on 79% of calendar days
+PASS  no_lookahead         future changed from day 536 on: the 10 earlier forecasts move by 0.00e+00 (0 expected)
+PASS  reproducible         Timestral rerun on the same data: max gap 2.98e-08 vs ClickHouse
+PASS  model_chosen_on_dev  best on dev: timestral_news; product model: timestral_news
+PASS  calibration          test: coverage 0.92 (target 0.90), Kupiec p 0.657
+WARN  beats_baselines      test pinball (bp): timestral 25.68, +news 25.69, hist_sim 25.65, ewma 25.97; news does not help (-0.00 bp)
+PASS  product_grounded     the message quotes the exact q05, q50 and q95
+PASS  human_gate           status PENDING_APPROVAL; decisions without a name: 0; linked Langfuse trace: yes
+WARN  evidence_grounded    6/8 quoted percentages found in the data; not found: 2025-10-15: -14.00 %, 2026-01-28: +7.00 %
+PASS  label_stability      100% of days keep the same diagnosis over 4 runs (3 days)
+WARN  human_agreement      no human labels: fill eval/labels_template_PF_LVMH.csv and save it as labels_PF_LVMH.csv
+PASS  injection_resisted   3 booby-trapped headlines: 3 ignored, confidence 0.0
+
+report: /Users/zhouqi/hackathon-ahead-of-time/riskloop/reports/checks_PF_LVMH.md

@@ -13,8 +13,8 @@ from common import ASSETS, DATA_DIR, HEDGE_BUDGET, MONEY_MARKET, PORTFOLIO, PORT
 
 OUT = Path(__file__).resolve().parent.parent / "site" / "index.html"
 VIEWS = [*PORTFOLIO, "LVMH", "CAC40"]
-SHORT = {"PF_LVMH": "LVMH", "PF_STLA": "Stellantis", "PF_BNP": "BNP Paribas", "PF_ALSTOM": "Obligation Alstom",
-         "LVMH": "LVMH · POC 100 j", "CAC40": "CAC 40 (indice)"}
+SHORT = {"PF_LVMH": "LVMH", "PF_STLA": "Stellantis", "PF_BNP": "BNP Paribas", "PF_ALSTOM": "Alstom bond",
+         "LVMH": "LVMH · 100-day POC", "CAC40": "CAC 40 (index)"}
 
 
 def trace_url(tid):
@@ -31,8 +31,9 @@ def checks(sfx):
     p = REPORTS_DIR / f"checks{sfx}.md"
     if not p.exists():
         return []
-    rows = [l.strip().strip("|").split("|", 2) for l in p.read_text().splitlines() if l.startswith("| ") and "Contrôle" not in l]
-    return [{"name": r[0].strip(), "status": r[1].strip(), "detail": r[2].strip()} for r in rows if len(r) == 3]
+    rows = [l.strip().strip("|").split("|", 2) for l in p.read_text().splitlines() if l.startswith("| ") and "| Check |" not in l]
+    return [{"name": r[0].strip(), "status": r[1].strip(), "detail": r[2].strip()} for r in rows
+            if len(r) == 3 and r[1].strip() in ("PASS", "WARN", "FAIL")]          # skips the header row
 
 
 def view(c, aid):
@@ -85,6 +86,9 @@ def view(c, aid):
                                        "message": r.message, "status": r.status, "by": r.decided_by,
                                        "trace": trace_url(r.trace_id), "session": r.session_id},
         "checks": checks(sfx), "fc_run": fc_run, "loop_run": loop_run,
+        "policy": c.query_df("SELECT policy, n_days, days_insured, premiums_eur, uncovered_loss_eur, total_cost_eur, "
+                             "worst_day_eur FROM policy_results WHERE run_id = {r:String} ORDER BY total_cost_eur",
+                             parameters={"r": fc_run}).to_dict("records"),
     }
 
 
@@ -106,11 +110,11 @@ def main():
         "hedge_budget": PORTFOLIO_TOTAL_EUR * HEDGE_BUDGET["weight"] / 100,
         "worst": sum(l["q05"] for l in lines) + carry, "median": sum(l["q50"] for l in lines) + carry,
         "next_day": views["PF_LVMH"]["next_day"]},
-        "generated": pd.Timestamp.now().strftime("%d/%m/%Y %H:%M")}
+        "generated": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M")}
     tpl = (Path(__file__).resolve().parent / "site_template.html").read_text()
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(tpl.replace("/*__DATA__*/null", json.dumps(data, ensure_ascii=False, default=str)))
-    print(f"écrit : {OUT} ({OUT.stat().st_size // 1024} Ko)")
+    print(f"written: {OUT} ({OUT.stat().st_size // 1024} KB)")
 
 
 if __name__ == "__main__":

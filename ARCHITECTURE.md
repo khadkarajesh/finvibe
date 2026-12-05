@@ -1,75 +1,83 @@
-# Architecture de RiskLoop (version finale, telle qu'elle tourne)
+# RiskLoop architecture (final version, as it runs)
 
-## 1. Trois familles d'agents, à ne pas confondre
+## 1. Three families of agents, not to be confused
 
-| Famille | Qui | Rôle | Dans le produit ? | Tracé dans Langfuse ? |
+| Family | Who | Role | In the product? | Traced in Langfuse? |
 |---|---|---|---|---|
-| **Agents de code** | Claude Code, ChatGPT (un par membre de l'équipe) | Aident à écrire et corriger le code | Non : ce sont nos outils, comme un éditeur de code | Non. On le déclare dans le README |
-| **Agent erreurs** (+ analyste news) | Mistral Large (+ Mistral Small) via l'API | Pendant la boucle, enquête sur les grosses erreurs de prévision et propose des améliorations à l'équipe | Oui, dans le **système** : l'utilisateur ne le voit pas, mais le jury l'évalue | **Oui** |
-| **Agent produit** | Mistral Large via l'API | À la fin de la boucle, rend la prévision du prochain jour de bourse, sa fiabilité mesurée et ses limites | Oui, c'est ce que voit l'utilisateur | **Oui** |
+| **Coding agents** | Claude Code, ChatGPT (one per team member) | Help write and fix the code | No: they are our tools, like a code editor | No. We declare them in the README |
+| **Error agent** (+ news analyst) | Mistral Large (+ Mistral Small) through the API | During the loop, investigates the large forecast errors and proposes improvements to the team | Yes, in the **system**: the user does not see it, but the jury evaluates it | **Yes** |
+| **Product agent** | Mistral Large through the API | At the end of the loop, gives the forecast for the next trading day, its measured reliability, its limits and a hedge proposal | Yes, this is what the user sees | **Yes** |
 
-L'agent erreurs tourne sur Mistral pour deux raisons :
-- le règlement demande des LLM Mistral dans la solution ;
-- la note « design multi-agents » compte les agents du système.
+The error agent runs on Mistral for two reasons:
+- the rules require Mistral LLMs in the solution;
+- the "multi-agent design" score counts the agents of the system.
 
-## 2. Schéma
+## 2. Diagram
 
 ```mermaid
 flowchart TB
-  subgraph BUILD["Construction, hors produit : pas dans Langfuse"]
-    TEAM["Équipe de 4"] --> CODERS["Agents de code<br/>Claude Code, ChatGPT"]
+  subgraph BUILD["Build time, outside the product: not in Langfuse"]
+    TEAM["Team of 4"] --> CODERS["Coding agents<br/>Claude Code, ChatGPT"]
   end
-  subgraph SYS["Produit : API Mistral, évalué par le jury"]
-    YF["Yahoo Finance<br/>CAC 40 ^FCHI, 1 155 jours"] --> CH[("ClickHouse<br/>prix, news, prévisions,<br/>boucle, sorties d'agents")]
-    HN["Hacker News (playground ClickHouse)<br/>4 chiffres de news par jour"] --> CH
-    CH --> TS["Prévisions en lot<br/>Timestral ± news, hist_sim, EWMA"]
+  subgraph SYS["Product: Mistral API, judged by the jury"]
+    YF["Yahoo Finance<br/>CAC 40 ^FCHI, 1,155 days"] --> CH[("ClickHouse<br/>prices, news, forecasts,<br/>loop, agent outputs")]
+    HN["Hacker News (ClickHouse playground)<br/>4 news numbers per day"] --> CH
+    CH --> TS["Batch forecasts<br/>Timestral ± news, hist_sim, EWMA"]
     TS --> CH
-    CH --> LOOP["Boucle jour par jour<br/>le code compare au réel"]
-    LOOP -- "grosse exception" --> ERR["Agent erreurs<br/>Mistral Large + outils SQL fixes"]
-    ERR -- "investigate_news" --> NEWS["Analyste news<br/>Mistral Small"]
+    CH --> LOOP["Day-by-day loop<br/>the code compares with the actual"]
+    LOOP -- "large exception" --> ERR["Error agent<br/>Mistral Large + fixed SQL tools"]
+    ERR -- "investigate_news" --> NEWS["News analyst<br/>Mistral Small"]
     ERR --> CH
-    LOOP -- "fin de boucle" --> PROD["Agent produit<br/>Mistral Large"]
-    PROD --> HUM["Humain<br/>approve.py"]
+    CH --> PB["Decision backtest<br/>policy_backtest.py (SQL)"]
+    PB --> CH
+    LOOP -- "end of loop" --> PROD["Product agent<br/>Mistral Large"]
+    PROD --> HUM["Human<br/>approve.py"]
   end
-  CODERS -. "écrivent le code" .-> SYS
+  CODERS -. "write the code" .-> SYS
   ERR -. "reports/error_report.md" .-> TEAM
-  SYS -. "traces, scores, coût" .-> LF["Langfuse"]
+  SYS -. "traces, scores, cost" .-> LF["Langfuse"]
 ```
 
-## 3. La boucle jour par jour
+## 3. The day-by-day loop
 
-- **Données** : 1 155 jours de bourse, du 02/06/2022 au 04/12/2026. Les 512 premiers servent seulement de **contexte** : ils ne sont jamais prévus.
-- **Prévision glissante** : on lit les jours 1 à 512 pour prévoir le jour 513, puis les jours 2 à 513 pour prévoir le 514, et ainsi de suite. On obtient **643 prévisions** par modèle.
-  - Chaque prévision est une fourchette de 7 quantiles, pas un seul chiffre.
-  - Techniquement, tout est calculé **d'un coup, en lot** (environ 1 min 30 pour les 4 modèles). La boucle relit ensuite les jours dans l'ordre : le résultat est identique, en beaucoup plus rapide.
-- **Comparaison** : chaque jour, le **code** (pas le LLM) compare le réel à la fourchette. Il y a **exception** quand le réel sort de [q05, q95] : 73 exceptions sur 643 jours, soit 11 % pour environ 10 % attendus.
-- **Coût** : l'agent erreurs n'est réveillé que sur les plus grosses exceptions (8 en développement, 6 en test). Appeler Mistral 643 fois coûterait cher et prendrait trop longtemps.
+- **Data**: 1,155 trading days, from 02/06/2022 to 04/12/2026. The first 512 are **context** only: they are never forecast.
+- **Rolling forecast**: we read days 1 to 512 to forecast day 513, then days 2 to 513 to forecast day 514, and so on. This gives **643 forecasts** per model.
+  - Each forecast is a range of 7 quantiles, not a single number.
+  - Technically, everything is computed **at once, in a batch** (about 1 min 30 for the 4 models). The loop then re-reads the days in order: the result is identical, much faster.
+- **Comparison**: every day, the **code** (not the LLM) compares the actual return with the range. There is an **exception** when the actual return falls outside [q05, q95]: 73 exceptions over 643 days, i.e. 11 % for about 10 % expected.
+- **Cost**: the error agent is only woken up on the largest exceptions (8 in development, 6 in test). Calling Mistral 643 times would be expensive and too slow.
 
-## 4. Découpage des jours (pour que l'amélioration ne soit pas de la triche)
+The portfolio lines (`PF_*`) and the LVMH POC use the same loop with an expanding window (50 days of context, then every day is forecast with all the days before it).
 
-| Prévisions | Dates | Période | Ce qu'on a le droit de faire |
+## 4. Day split (so that the improvement is not cheating)
+
+| Forecasts | Dates | Period | What we are allowed to do |
 |---|---|---|---|
-| 1 → 393 | 03/06/2024 → 11/12/2025 | **Développement** | L'agent erreurs analyse le modèle de base (`timestral`, prix seuls) et suggère des améliorations. On choisit le modèle pour le test (plus petite perte pinball) : `timestral_news`. |
-| 394 → 643 | 12/12/2025 → 04/12/2026 | **Test final** | Code gelé, lancé une seule fois. L'agent erreurs ne fait que diagnostiquer. Ce sont les seuls chiffres présentés comme résultat. |
-| Jour suivant | 07/12/2026 | **Produit** | L'agent produit rend la prévision, la fiabilité mesurée sur le test final et les limites. |
+| 1 → 393 | 03/06/2024 → 11/12/2025 | **Development** | The error agent analyses the base model (`timestral`, prices only) and suggests improvements. We choose the model for the test (lowest pinball loss): `timestral_news`. |
+| 394 → 643 | 12/12/2025 → 04/12/2026 | **Final test** | Frozen code, run once. The error agent only diagnoses. These are the only numbers presented as results. |
+| Next day | 07/12/2026 | **Product** | The product agent gives the forecast, the reliability measured on the final test and the limits. |
 
-## 5. Ce que trace Langfuse
+## 5. What Langfuse traces
 
-- **Oui** :
-  - chaque appel Mistral (agent erreurs, analyste news, agent produit), avec ses tokens et sa latence. Langfuse en déduit le coût ;
-  - les outils appelés par l'agent ;
-  - les prévisions par modèle (spans sans LLM).
-- **Scores** :
-  - couverture et pinball sur le test final ;
-  - nombre d'exceptions et d'enquêtes ;
-  - couverture proposée ;
-  - résistance à l'injection de prompt ;
-  - accord avec les étiquettes humaines (`label_accuracy`).
-- **Non** : Claude Code et ChatGPT, qui servent à construire le produit, pas à le faire tourner.
+- **Yes**:
+  - every Mistral call (error agent, news analyst, product agent, embeddings), with its tokens, latency and cost;
+  - the tools called by the agent;
+  - the forecasts per model (spans without an LLM);
+  - the anti-bullshit checks.
+- **Scores**:
+  - coverage and pinball on the final test;
+  - number of exceptions and investigations;
+  - proposed hedge, rule hedge, and whether the guardrail changed the agent's proposal;
+  - cost of the run (`run_cost_usd`);
+  - prompt-injection resistance;
+  - agreement with human labels (`label_accuracy`);
+  - the human decision (`human_decision`);
+  - the 12 checks (`check_*`).
+- **No**: Claude Code and ChatGPT, which are used to build the product, not to run it.
 
-## 6. Garde-fous
+## 6. Guardrails
 
-- **Les LLM ne calculent rien** : ils lisent des chiffres déjà calculés (code, SQL) et doivent les citer.
-- **Pas de SQL libre** : l'agent erreurs n'a que des outils de lecture, sous forme de requêtes fixes et paramétrées.
-- **Titres de news = données non fiables** : ils sont placés entre `<data>` et testés contre l'injection de prompt.
-- **Couverture encadrée** : elle reste à ±25 points au maximum de la règle fixée avant le test. Statut `PENDING_APPROVAL` jusqu'à la décision humaine, et aucune transaction.
+- **LLMs compute nothing**: they read numbers that are already computed (code, SQL) and must quote them.
+- **No free SQL**: the error agent only has read tools, as fixed, parameterised queries.
+- **News headlines = untrusted data**: they are placed inside `<data>` and tested against prompt injection.
+- **Bounded hedge**: it stays at most ±25 points from the rule fixed before the test. `PENDING_APPROVAL` status until the human decision, and no transaction.

@@ -1,0 +1,22 @@
+loop 720557ee: 500 days, 55 exceptions (dev 30, test 25); agent on 3 of them
+  2025-10-20 dev -7.73% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-01-09 test +5.70% -> MODEL_MISS / LONGER_CONTEXT
+  2026-08-27 test -4.79% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+
+recommendation d941a20f (PENDING_APPROVAL), proposed hedge 75 % (rule: 100 %), Mistral cost of the run: 0.0148 $
+
+For 2026-12-07, the EWMA model forecasts a median return of 0.0% (0 EUR) with a 5%-95% range of -2.784% to +2.784% (-371,152 EUR to +371,152 EUR) on the 13.3 M EUR position. On the final 250-day test, the model delivered 90% coverage (Kupiec p=0.48) and a mean pinball loss of 0.00263, with 25 exceptions total. Recent French headlines concern options, ETFs and unrelated analyst calls, adding no material new signal. The 100% rule cost 3,334,687 EUR more than no hedge on the frozen test and insured 249 of 250 days at 91,435 EUR daily premium, so we propose 75% instead.
+
+Limits:
+- Not personalised investment advice
+- Hedge ratio is a proposal for human approval only
+- Forecast is probabilistic; 25 exceptions in 250 test days
+- News headlines untrusted and non-idiosyncratic
+
+Decision-support simulation, not investment advice. Proposal to be approved by a human.
+
+Langfuse loop trace     : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/bfba15f4b54907c51e5b7ac9b5423c5c
+Langfuse decision trace : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/a100d2c0def0a8eadb7339395701af33
+Langfuse session        : riskloop-PF_BNP-f18eefdb (Sessions tab)
+Error report: /Users/zhouqi/hackathon-ahead-of-time/riskloop/reports/error_report_PF_BNP.md
+Approve: python approve.py --rec d941a20f --by <name> --decision approve|reject

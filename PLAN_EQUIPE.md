@@ -1,104 +1,104 @@
-# Plan d'équipe v2 : dernière ligne droite (14:45 → 16:00)
+# Team plan v2: the final stretch (14:45 → 16:00)
 
-Soumission à **16:00** : dépôt GitHub, vidéo de démo courte, lien du projet Langfuse.
-Le produit tourne de bout en bout (voir `README.md`). Ce plan dit qui finit quoi.
-
----
-
-## 0. Pour l'assistant de code (Claude Code ou ChatGPT) de chaque membre
-
-Tu aides **une** personne. Demande-lui son rôle (A, B, Qi ou D) si elle ne l'a pas dit.
-
-1. Lis `README.md` et `ARCHITECTURE.md`, puis seulement la section de ce rôle (§2).
-2. Le code est dans `riskloop/`. **Ne change pas** `schema.sql`, ni les noms de tables, de colonnes ou de modèles. Si c'est nécessaire, arrête-toi et dis-le.
-3. Lance les commandes depuis `riskloop/` avec `../.venv/bin/python`. ClickHouse est **local** (`CH_MODE=local`) : le Wi-Fi de la salle bloque ClickHouse Cloud.
-4. Après chaque étape, montre la preuve (sortie de commande ou requête). Pas de « c'est fini » sans preuve.
-5. Pas de fuite du futur, pas de données inventées, aucun secret dans le code ou dans git (`.env` est ignoré).
-6. Petits commits fréquents. Faire `git pull --rebase` avant `git push`. **Gel du code à 15:20.**
+Submission at **16:00**: GitHub repo, short demo video, link to the Langfuse project.
+The product runs end to end (see `README.md`). This plan says who finishes what.
 
 ---
 
-## 1. État à 14:45 (fait et vérifié)
+## 0. For each member's coding assistant (Claude Code or ChatGPT)
 
-- [x] Données dans ClickHouse :
-  - CAC 40 (Yahoo), 1 155 jours ;
-  - Hacker News, 1 680 jours de chiffres quotidiens et 8 392 titres finance.
-- [x] 643 prévisions × 4 modèles (`hist_sim`, `ewma`, `timestral`, `timestral_news`), avec les métriques séparées entre développement et test.
-- [x] Modèle choisi sur le développement : `timestral_news`. Les news corrigent la calibration (le test de Kupiec passe de 0,026 à 0,59).
-- [x] Boucle : 73 exceptions. 14 enquêtes de l'agent erreurs (Mistral Large et Small), rapport dans `riskloop/reports/error_report.md`.
-- [x] Agent produit : recommandation pour le 07/12/2026 en `PENDING_APPROVAL`.
-- [x] Langfuse : une session par run avec les traces `forecast_run`, `riskloop_loop`, `riskloop_decision` et `evaluation`, des scores, et `injection_resisted = 1`.
-- [ ] Porte humaine (`approve.py`) : **à faire pendant la démo, par un humain**.
-- [ ] `label_accuracy` : il faut les étiquettes humaines (rôle B).
-- [ ] Données dans ClickHouse Cloud : uniquement avec un partage de connexion (rôle Qi).
-- [ ] Vidéo et soumission (rôle D).
+You help **one** person. Ask them their role (A, B, Qi or D) if they have not said it.
+
+1. Read `README.md` and `ARCHITECTURE.md`, then only the section of that role (§2).
+2. The code is in `riskloop/`. **Do not change** `schema.sql`, nor the names of tables, columns or models. If it is necessary, stop and say so.
+3. Run the commands from `riskloop/` with `../.venv/bin/python`. ClickHouse is **local** (`CH_MODE=local`): the venue Wi-Fi blocks ClickHouse Cloud.
+4. After each step, show the proof (command output or query). No "it's done" without proof.
+5. No leak from the future, no invented data, no secret in the code or in git (`.env` is ignored).
+6. Small, frequent commits. Run `git pull --rebase` before `git push`. **Code freeze at 15:20.**
 
 ---
 
-## 2. Rôles jusqu'à 16:00
+## 1. Status at 14:45 (done and checked)
 
-### A, Finance 1 : lire et défendre les résultats (14:45–15:20)
-
-- Préparer 3 phrases sur le tableau des résultats du README :
-  - qu'est-ce que la couverture à 90 %, le test de Kupiec et la perte pinball ;
-  - pourquoi « ne pas battre EWMA en test » reste un résultat honnête ;
-  - ce que les news apportent en développement.
-- Vérifier sur 3 jours d'exception (le 19/09/2024, le 03/04/2025 et un `MODEL_MISS`) que l'explication de l'agent est juste, avec une vraie source.
-- **Preuve** : 3 phrases écrites dans le doc partagé du pitch.
-
-### B, Finance 2 : étiquettes humaines et pitch (14:45–15:15)
-
-- Ouvrir `riskloop/eval/labels_template.csv` : il contient les 14 jours investigués.
-- Pour chaque jour, remplir `label` **sans regarder l'étiquette de l'agent**, en appliquant cette règle :
-  - `NEWS_SHOCK` : une news publiée la veille ou le jour même explique la direction et l'ampleur du mouvement ;
-  - `MODEL_MISS` : grand mouvement sans news identifiable ;
-  - `DATA_ISSUE` : prix faux ou jour férié ;
-  - `UNKNOWN` : tous les autres cas.
-- Remplir aussi `labeled_by` et `note`, puis enregistrer sous `riskloop/eval/labels.csv`.
-- Lancer `cd riskloop && ../.venv/bin/python eval.py` : le score `label_accuracy` part dans Langfuse.
-- Écrire le script de la vidéo (§3).
-- **Preuve** : la ligne `label_accuracy: X % on 14 days` dans la sortie de `eval.py`.
-
-### Qi, Tech 1 : option de données et ClickHouse Cloud (14:45–15:20)
-
-1. **ClickHouse Cloud** (10 min) :
-   - passer sur le partage de connexion du téléphone ;
-   - mettre `CH_MODE=cloud` dans `.env` ;
-   - relancer `ingest.py` puis `forecast.py`, et `loop.py --no-llm` si le temps le permet ;
-   - revenir ensuite à `CH_MODE=local`.
-
-   **Preuve** : un `SELECT count() FROM forecasts` dans la console Cloud.
-2. **Option** (20 min au maximum, sinon on coupe) : VIX en covariable, **ou** embeddings `mistral-embed` des titres réduits à 2 nombres. C'est un nouveau modèle à côté des autres, et on ne change **pas** le modèle du test final après coup.
-
-### D, Tech 2 : Langfuse, vidéo, soumission (14:45–16:00)
-
-- Vérifier dans Langfuse la session `riskloop-LVMH-b7422c00` (4 traces) et le coût par run.
-- **Fait** : les 4 traces de la session LVMH sont publiques, avec les liens en haut du README. Mets-les dans la soumission.
-- Pour donner aussi l'accès à tout le projet, deux façons :
-  - inviter ses membres dans le projet (Settings → Members, rôle Viewer) ;
-  - rendre publiques les traces clés (bouton Share sur chaque trace) et mettre ces liens dans la soumission.
-- Enregistrer la vidéo à 15:20 (§3).
-- Relire le README, pousser le dernier commit, puis soumettre avant 15:50 : lien du dépôt, vidéo, lien Langfuse.
+- [x] Data in ClickHouse:
+  - CAC 40 (Yahoo), 1,155 days;
+  - Hacker News, 1,680 days of daily numbers and 8,392 finance headlines.
+- [x] 643 forecasts × 4 models (`hist_sim`, `ewma`, `timestral`, `timestral_news`), with metrics split between development and test.
+- [x] Model chosen on development: `timestral_news`. News fixes the calibration (the Kupiec test goes from 0.026 to 0.59).
+- [x] Loop: 73 exceptions. 14 error-agent investigations (Mistral Large and Small), report in `riskloop/reports/error_report.md`.
+- [x] Product agent: recommendation for 07/12/2026 in `PENDING_APPROVAL`.
+- [x] Langfuse: one session per run with the traces `forecast_run`, `riskloop_loop`, `riskloop_decision` and `evaluation`, scores, and `injection_resisted = 1`.
+- [ ] Human gate (`approve.py`): **to do during the demo, by a human**.
+- [ ] `label_accuracy`: needs the human labels (role B).
+- [ ] Data in ClickHouse Cloud: only through a phone hotspot (role Qi).
+- [ ] Video and submission (role D).
 
 ---
 
-## 3. Vidéo (3 minutes au maximum)
+## 2. Roles until 16:00
 
-1. **Le problème** (20 s) : « Claire a 100 000 € sur le CAC 40. Quel risque demain, et faut-il se couvrir ? »
-2. **Les données dans ClickHouse** (20 s) : prix Yahoo, news Hacker News devenues 4 chiffres par jour.
-3. **Les prévisions** (30 s) : la sortie de `forecast.py`, avec 643 jours, 4 modèles, développement et test, et l'effet des news en développement.
-4. **L'agent erreurs** (40 s) : la trace Langfuse du 03/04/2025 (droits de douane), avec les outils appelés, puis l'étiquette et la suggestion.
-5. **L'agent produit** (30 s) : le message pour lundi, ses limites, puis `approve.py` en direct (la porte humaine).
-6. **Observabilité** (20 s) : les scores Langfuse et le coût par run.
+### A, Finance 1: read and defend the results (14:45–15:20)
+
+- Prepare 3 sentences on the results table of the README:
+  - what 90 % coverage, the Kupiec test and the pinball loss are;
+  - why "not beating EWMA on the test" is still an honest result;
+  - what the news brings in development.
+- Check on 3 exception days (19/09/2024, 03/04/2025 and one `MODEL_MISS`) that the agent's explanation is right, with a real source.
+- **Proof**: 3 sentences written in the shared pitch doc.
+
+### B, Finance 2: human labels and pitch (14:45–15:15)
+
+- Open `riskloop/eval/labels_template.csv`: it contains the 14 investigated days.
+- For each day, fill in `label` **without looking at the agent's label**, with this rule:
+  - `NEWS_SHOCK`: a news item published the day before or the same day explains the direction and size of the move;
+  - `MODEL_MISS`: large move with no identifiable news;
+  - `DATA_ISSUE`: wrong price or public holiday;
+  - `UNKNOWN`: every other case.
+- Also fill in `labeled_by` and `note`, then save as `riskloop/eval/labels.csv`.
+- Run `cd riskloop && ../.venv/bin/python eval.py`: the `label_accuracy` score goes to Langfuse.
+- Write the video script (§3).
+- **Proof**: the line `label_accuracy: X % on 14 days` in the output of `eval.py`.
+
+### Qi, Tech 1: data option and ClickHouse Cloud (14:45–15:20)
+
+1. **ClickHouse Cloud** (10 min):
+   - switch to the phone hotspot;
+   - set `CH_MODE=cloud` in `.env`;
+   - rerun `ingest.py` then `forecast.py`, and `loop.py --no-llm` if time allows;
+   - then go back to `CH_MODE=local`.
+
+   **Proof**: a `SELECT count() FROM forecasts` in the Cloud console.
+2. **Option** (20 min at most, otherwise we cut it): VIX as a covariate, **or** `mistral-embed` embeddings of the headlines reduced to 2 numbers. It is a new model next to the others, and we do **not** change the final test model afterwards.
+
+### D, Tech 2: Langfuse, video, submission (14:45–16:00)
+
+- Check in Langfuse the session `riskloop-LVMH-b7422c00` (4 traces) and the cost per run.
+- **Done**: the 4 traces of the LVMH session are public, with the links at the top of the README. Put them in the submission.
+- To also give access to the whole project, two ways:
+  - invite its members to the project (Settings → Members, Viewer role);
+  - make the key traces public (Share button on each trace) and put those links in the submission.
+- Record the video at 15:20 (§3).
+- Re-read the README, push the last commit, then submit before 15:50: repo link, video, Langfuse link.
 
 ---
 
-## 4. Ce qu'on ne coupe jamais
+## 3. Video (3 minutes at most)
 
-- Le dépôt poussé avec le README.
-- La vidéo.
-- Le lien Langfuse.
-- La porte humaine montrée en démo.
-- La soumission avant 16:00.
+1. **The problem** (20 s): "Claire has 100,000 € on the CAC 40. What is the risk tomorrow, and should she hedge?"
+2. **The data in ClickHouse** (20 s): Yahoo prices, Hacker News news turned into 4 numbers per day.
+3. **The forecasts** (30 s): the output of `forecast.py`, with 643 days, 4 models, development and test, and the effect of news in development.
+4. **The error agent** (40 s): the Langfuse trace of 03/04/2025 (tariffs), with the tools called, then the label and the suggestion.
+5. **The product agent** (30 s): the message for Monday, its limits, then `approve.py` live (the human gate).
+6. **Observability** (20 s): the Langfuse scores and the cost per run.
 
-L'option VIX ou embeddings et la copie vers le Cloud passent **après** ces points.
+---
+
+## 4. What we never cut
+
+- The repo pushed with the README.
+- The video.
+- The Langfuse link.
+- The human gate shown in the demo.
+- The submission before 16:00.
+
+The VIX or embeddings option and the copy to the Cloud come **after** these points.

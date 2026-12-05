@@ -1,0 +1,23 @@
+loop 0e8293ad: 500 days, 55 exceptions (dev 30, test 25); agent on 3 of them
+  2025-10-20 dev -7.73% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-01-09 test +5.70% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-08-27 test -4.79% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+
+recommendation d847c895 (PENDING_APPROVAL), proposed hedge 0 % (rule: 0 %), Mistral cost of the run: 0.0275 $
+
+For 2026-12-07 the EWMA forecast is a median of 0.0% with a 5%-95% range of -2.784% to +2.784%, i.e. -371,152 to +371,152 EUR on the 13.3 M EUR BNP Paribas position. On the final 250-day test EWMA delivered 90% coverage with 25 exceptions, mean pinball 0.00263 and Kupiec p_5 0.481, so intervals are reliable. Recent Google News headlines are mostly option and ETF noise plus other-stock ratings, adding little beyond the 2 investigated NEWS_SHOCK days. On the frozen test the q05 rule cost 709,114 EUR more than no hedge (20,584,518 vs 19,875,404 EUR) while insuring 71 of 250 days, so we propose a 0% hedge, one step (25 points) below the rule's active stance and floored at zero.
+
+Limits:
+- 90% test coverage, 25/250 exceptions
+- q05 -2.784% > -3.094% trigger (no hedge)
+- Rule cost +709k EUR vs no hedge on test
+- Premium 0.686% of insured amount per day
+- Hedge budget 10M EUR
+
+Decision-support simulation, not investment advice. Proposal to be approved by a human.
+
+Langfuse loop trace     : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/774d88371157ef4a57950e1f9fed3044
+Langfuse decision trace : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/3969bbf4eaec6fd616eb07c50cc869e6
+Langfuse session        : riskloop-PF_BNP-f18eefdb (Sessions tab)
+Error report: /Users/zhouqi/hackathon-ahead-of-time/riskloop/reports/error_report_PF_BNP.md
+Approve: python approve.py --rec d847c895 --by <name> --decision approve|reject

@@ -24,7 +24,9 @@ FIN = (r"\\b(stocks?|stock market|markets?|recession|inflation|fed|interest rate
 STRESS = (r"\\b(crash|crashes|recession|layoffs?|laid off|bankrupt|bankruptcy|collapse|collapses|selloff|"
           r"sell-off|bubble|crisis|tariffs?|default|downturn|panic|plunge|plunges|slump|fraud|war)\\b")
 
-# French anchor sentences: tone of a headline = similarity to "good news" minus similarity to "bad news"
+# Anchor sentences stay in FRENCH on purpose: they are data compared with French headlines (same language = better
+# embedding match). Tone of a headline = similarity to "good news" minus similarity to "bad news".
+# English meaning: "LVMH posts record sales and the stock soars" / "LVMH stock falls after disappointing sales", etc.
 POS_ANCHORS = ["LVMH publie des ventes record et l'action s'envole en Bourse",
                "Résultats meilleurs que prévu pour LVMH, les investisseurs saluent la croissance",
                "Le luxe rebondit, LVMH termine en forte hausse"]

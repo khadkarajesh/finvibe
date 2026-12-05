@@ -1,5 +1,5 @@
 # riskloop/
 
-Code du produit RiskLoop. Toute la documentation est dans le [README principal](../README.md) (données, méthode, résultats, agents, commandes) et dans [`ARCHITECTURE.md`](../ARCHITECTURE.md).
+Code of the RiskLoop product. All the documentation is in the [main README](../README.md) (data, method, results, agents, commands) and in [`ARCHITECTURE.md`](../ARCHITECTURE.md).
 
-Ordre d'exécution : `ingest.py` → `forecast.py` → `loop.py` → `eval.py` → `approve.py`.
+Run order: `ingest.py` → `forecast.py` → `loop.py` → `eval.py` → `checks.py` → `policy_backtest.py` → `export_site.py` → `approve.py` (human decision).

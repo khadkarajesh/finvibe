@@ -1,0 +1,23 @@
+loop 2cdd5298: 500 days, 48 exceptions (dev 18, test 30); agent on 3 of them
+  2025-03-05 dev -3.52% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-03-03 test -1.20% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-03-20 test -1.53% -> MODEL_MISS / LONGER_CONTEXT
+
+recommendation e28213e6 (PENDING_APPROVAL), proposed hedge 0 % (rule: 0 %), Mistral cost of the run: 0.0196 $
+
+Next trading day forecast: median 0.0% (0 EUR), 5%-95% range -0.997% to +0.997% (-398,890 to +398,890 EUR) on the 40.0 M EUR position. EWMA reliability on the 250-day test: 88% coverage of the 90% interval with 30 exceptions total (only 2 investigated), pinball loss 0.00086. Recent untrusted headlines on UK contracts and price moves add nothing material: the news-augmented model q05 is -1.033% versus -0.997% for EWMA, so the forecast is unchanged. On the frozen test the rule cost 742,907 EUR more than no hedge (24,202,637 vs 23,459,730 EUR) while insuring only 53 of 250 days, so I propose one step (25 points) below the rule, capping at 0%. Hedge proposal: 0%.
+
+Limits:
+- Forecast horizon is one trading day only
+- Proxy ETF may diverge from the Alstom bond
+- 30 test exceptions total, only 2 investigated
+- Headlines are marked untrusted
+- EWMA assumes recent volatility regime persists
+
+Decision-support simulation, not investment advice. Proposal to be approved by a human.
+
+Langfuse loop trace     : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/036233d0f919a486ba5711cece2777bb
+Langfuse decision trace : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/1d3853af898dec909b3378b085637725
+Langfuse session        : riskloop-PF_ALSTOM-07b6e1d0 (Sessions tab)
+Error report: /Users/zhouqi/hackathon-ahead-of-time/riskloop/reports/error_report_PF_ALSTOM.md
+Approve: python approve.py --rec e28213e6 --by <name> --decision approve|reject

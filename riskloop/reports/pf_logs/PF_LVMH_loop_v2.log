@@ -1,0 +1,22 @@
+loop 29ce42a2: 500 days, 45 exceptions (dev 26, test 19); agent on 3 of them
+  2025-10-15 dev +12.22% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-01-28 test -7.89% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-04-08 test +6.85% -> MODEL_MISS / LONGER_CONTEXT
+
+recommendation 21a53474 (PENDING_APPROVAL), proposed hedge 75 % (rule: 100 %), Mistral cost of the run: 0.0223 $
+
+For 2026-12-07, timestral_news forecasts a median of -0.107% (-14,319 EUR) and a 5%-95% range of -2.899% to +2.798% (-386,477 EUR to +373,012 EUR) on the 13.3 M EUR LVMH stake. On the 250-day test it showed 92.4% coverage of the 90% band, pinball loss 0.00257, Kupiec p-value 0.657; news added little (pinball 0.00257 vs 0.00257 for timestral) and 19 exceptions occurred, two investigated showing one news shock and one model miss. The rule (100% hedge at q05 ≤ -2.5%) cost 27,987,432 EUR vs 24,498,419 EUR unhedged (+3,489,013 EUR), insured all 250 days, and its 111,772 EUR daily premium would burn the 10 M EUR budget in 89.5 trading days, so I propose 75% instead.
+
+Limits:
+- q05 loss: -386,477 EUR
+- 19 exceptions / 250 test days
+- Rule cost +3,489,013 EUR vs unhedged
+- Premium 111,772 EUR/day at 100% ratio
+
+Decision-support simulation, not investment advice. Proposal to be approved by a human.
+
+Langfuse loop trace     : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/5dd94b1c98945377484c047d7a9a4a8f
+Langfuse decision trace : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/3f15c8c25d5841322227ea7ec93dd579
+Langfuse session        : riskloop-PF_LVMH-6cbe13de (Sessions tab)
+Error report: /Users/zhouqi/hackathon-ahead-of-time/riskloop/reports/error_report_PF_LVMH.md
+Approve: python approve.py --rec 21a53474 --by <name> --decision approve|reject

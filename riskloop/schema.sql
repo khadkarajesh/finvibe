@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS exception_labels (
 ) ENGINE = ReplacingMergeTree ORDER BY (asset_id, date);
 
 CREATE TABLE IF NOT EXISTS policy_results (
-  run_id String, made_at DateTime DEFAULT now(), policy LowCardinality(String),
+  run_id String, made_at DateTime DEFAULT now(), asset_id LowCardinality(String) DEFAULT '', policy LowCardinality(String),
   n_days UInt32, days_insured UInt32, premiums_eur Float64, uncovered_loss_eur Float64,
   total_cost_eur Float64, worst_day_eur Float64
 ) ENGINE = MergeTree ORDER BY (run_id, policy);

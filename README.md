@@ -1,260 +1,253 @@
-# FinVibe · RiskLoop : prévoir le risque du CAC 40 avec Timestral, des news et des agents Mistral
+# FinVibe · RiskLoop: forecasting market risk with Timestral, news and Mistral agents
 
 Ahead of Time · Mistral × ClickHouse · Paris, 5/12/2026
 
-> **TL;DR (English)**
+> **TL;DR**
 > - **Forecasts**: RiskLoop forecasts the next-day risk range of the CAC 40 with Timestral, with and without news covariates built from Hacker News. It replays the forecast day by day over 643 trading days and compares it with two classical baselines (historical simulation, EWMA).
-> - **100 M€ client portfolio**: the same pipeline on 4 lines (LVMH, Stellantis, BNP Paribas, and a 20-year Alstom bond through a long euro government bond ETF proxy). Each line gets 500 one-day forecasts: 250 in development, then a frozen 250-day held-out test. All 4 lines are well calibrated (88-92% coverage of the 5-95% range).
+> - **100 M€ client portfolio**: the same pipeline on 4 lines (LVMH, Stellantis, BNP Paribas, and a 20-year Alstom bond through a long euro government bond ETF proxy). Each line gets 500 one-day forecasts: 250 in development, then a frozen 250-day held-out test. All 4 lines are well calibrated (88-92 % coverage of the 5-95 % range).
 > - **Error agent**: a Mistral error agent investigates every large miss (news shock or model failure?).
 > - **Product agent**: a Mistral product agent writes the next-day forecast, its measured reliability and its limits, with a hedging proposal that a human approves or rejects.
+> - **Decision backtest**: the hedging rule itself is replayed on the frozen test in ClickHouse SQL, against "no hedge", "always 50 %" and "always 100 %" (section 9 quater, and in the web page).
 > - **Tracking**: everything is stored in ClickHouse and traced in Langfuse.
 > - **Honest result**: on the CAC 40 development period, news improved Timestral's calibration (Kupiec no longer rejects it), with the same pinball loss. On every held-out test, all models are on par: news brings no measurable gain, and Timestral does not beat EWMA.
 > - **Anti-bullshit checks** (`checks.py`): 12 automatic checks on the code and on the agents (no look-ahead, reproducibility, grounded numbers, prompt injection, human gate…). They caught real agent errors, listed in sections 9 bis and 13.
-> - **LVMH proof of concept**: the same pipeline on one CAC 40 stock (MC.PA). It covers 100 trading days: days 1-50 are context, and days 51-100 are forecast one day ahead with an expanding window. The news covariates come from 1,093 French Google News headlines, scored with mistral-embed. Result: 90% coverage over 50 days, and 5 misses investigated by the agents.
+> - **LVMH proof of concept**: the same pipeline on one CAC 40 stock (MC.PA). It covers 100 trading days: days 1-50 are context, and days 51-100 are forecast one day ahead with an expanding window. The news covariates come from 1,093 French Google News headlines, scored with mistral-embed. Result: 90 % coverage over 50 days, and 5 misses investigated by the agents.
 
-> **Traces Langfuse publiques (sans connexion), POC LVMH, session `riskloop-LVMH-b7422c00`** :
-> - [forecast_run](https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/b5a66bca4312127f67a43338850fadd1) : Timestral-209M, avec et sans news, plus les 2 modèles de référence ;
-> - [riskloop_loop](https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/36947b383b8850520ce0a9ff0c22f699) : l'agent erreurs et l'analyste news sur les 5 ratés ;
-> - [riskloop_decision](https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/ff3129e156c7285d0c8a4335c330dcab) : l'agent produit et la recommandation soumise à l'humain ;
-> - [evaluation](https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/c195986666dd692a573a3f801c69d57e) : le test d'injection.
+> **Public Langfuse traces (no login needed), LVMH POC, session `riskloop-LVMH-b7422c00`**:
+> - [forecast_run](https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/b5a66bca4312127f67a43338850fadd1): Timestral-209M, with and without news, plus the 2 baselines;
+> - [riskloop_loop](https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/36947b383b8850520ce0a9ff0c22f699): the error agent and the news analyst on the 5 misses;
+> - [riskloop_decision](https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/ff3129e156c7285d0c8a4335c330dcab): the product agent and the recommendation submitted to the human;
+> - [evaluation](https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/c195986666dd692a573a3f801c69d57e): the prompt-injection test.
 
 ---
 
-## 0. Règles du hackathon : où les trouver
+## 0. Hackathon deliverables: where to find each proof
 
-| Règle | Où c'est dans le projet |
-|---|---|
-| Timestral fait les prévisions, les autres modèles ne sont que des références | `forecast.py` : Timestral-209M avec et sans news, contre `hist_sim` et `ewma` |
-| Tout est dans ClickHouse | table `forecasts` (date de la prévision `origin_date`, taille du modèle `model_size`), `agent_outputs`, `loop_steps`, `recommendations` |
-| Tout agent qui tourne a sa trace Langfuse | sessions `riskloop-<ACTIF>-<run>`, traces `forecast_run`, `riskloop_loop`, `riskloop_decision`, `evaluation`, `anti_bullshit_checks` (section 8) |
-| Un backtest sur une période jamais vue | test final gelé de 250 jours (CAC 40 et chaque ligne du portefeuille), sections 5 et 9 bis |
-| Rien ne touche le monde réel sans humain | statut `PENDING_APPROVAL`, puis `approve.py` ou les boutons de l'interface (score `human_decision`) |
-| Dire ce qui est nouveau | section 12 |
-
-**Voir ce que font les agents dans Langfuse** : onglet *Sessions*, ouvrir `riskloop-<ACTIF>-<run>` ; ou onglet *Traces*, filtrer par tag (`PF_LVMH`, `loop`, `decision`…). Dans `riskloop_loop`, chaque jour investigué montre l'agent erreurs, ses appels d'outils et l'analyste news ; les scores (couverture, pinball, `check_*`, `human_decision`) sont dans l'onglet *Scores*, et le coût par run se lit sur la session.
-
-## 0. Rendu du hackathon : où trouver chaque preuve
-
-| Exigence (slides) | Où la voir | État |
+| Requirement (slides) | Where to see it | Status |
 |---|---|---|
-| Timestral fait la prévision, Mistral Large 4 décide | `forecast.py` (Timestral-209M) ; `agents.py` (`mistral-large-latest` = `mistral-large-4`, vérifié par l'API) | ✅ |
-| Tout dans ClickHouse : données, chaque prévision (date, taille du modèle), chaque sortie d'agent | tables `forecasts` (`made_at`, `model_size`, `config`), `agent_outputs`, `loop_steps`, `recommendations`, `policy_results` | ✅ |
-| Chaque run d'agent dans Langfuse, au moins un score, coût par run | une session par run ; scores `check_*`, `injection_resisted`, `human_decision`, `run_cost_usd` ; coût de chaque appel Mistral | ✅ |
-| Backtest sur une fenêtre jamais vue, écart mesuré | prévisions : section 5, 9 et 9 bis ; décision de couverture : section 9 quater | ✅ |
-| Rien sans supervision humaine | recommandations `PENDING_APPROVAL` ; `approve.py` ou les boutons de l'app | ✅ |
-| Dire ce qui est nouveau | section 12 | ✅ |
-| Soumission : dépôt + vidéo + lien Langfuse | dépôt : ce README ; liens Langfuse publics ci-dessus ; vidéo : faite par l'équipe | vidéo à vérifier |
+| Timestral makes the forecast, the other models are only baselines; Mistral Large 4 decides | `forecast.py`: Timestral-209M with and without news, against `hist_sim` and `ewma`; `agents.py` (`mistral-large-latest` = `mistral-large-4`, checked with the API) | ✅ |
+| Everything in ClickHouse: data, every forecast (date, model size), every agent output | tables `forecasts` (`origin_date`, `made_at`, `model_size`, `config`), `agent_outputs`, `loop_steps`, `recommendations`, `policy_results` | ✅ |
+| Every agent run in Langfuse, at least one score, cost per run | one session per run `riskloop-<ASSET>-<run>`; traces `forecast_run`, `riskloop_loop`, `riskloop_decision`, `evaluation`, `anti_bullshit_checks`; scores `check_*`, `injection_resisted`, `human_decision`, `run_cost_usd`; cost of every Mistral call (section 8) | ✅ |
+| Backtest on a never-seen window, measured gap | forecasts: sections 5, 9 and 9 bis (frozen 250-day test for the CAC 40 and each portfolio line); hedging decision: section 9 quater | ✅ |
+| Nothing touches the real world without a human | `PENDING_APPROVAL` status, then `approve.py` or the app buttons (score `human_decision`) | ✅ |
+| Say what is new | section 12 | ✅ |
+| Submission: repo + video + Langfuse link | repo: this README; public Langfuse links above; video: made by the team | video to check |
 
-## 1. Le produit en une phrase
+**See what the agents do in Langfuse**: *Sessions* tab, open `riskloop-<ASSET>-<run>`; or *Traces* tab, filter by tag (`PF_LVMH`, `loop`, `decision`…). In `riskloop_loop`, every investigated day shows the error agent, its tool calls and the news analyst; the scores (coverage, pinball, `check_*`, `human_decision`) are in the *Scores* tab, and the cost per run is shown on the session.
 
-Pour un particulier fictif (100 000 € sur un fonds indiciel CAC 40), RiskLoop donne la **fourchette de rendement du prochain jour de bourse**, dit **à quel point cette fourchette est fiable** (mesuré sur un an de test), **explique les ratés passés** et propose une couverture **qu'un humain valide ou refuse**.
-C'est une simulation d'aide à la décision : pas de conseil en investissement, aucune transaction.
+## 1. The product in one sentence
+
+For a fictional client (a 100 M€ multi-asset portfolio, or 100,000 € in a CAC 40 index fund), RiskLoop gives the **return range for the next trading day**, says **how reliable that range is** (measured on a year of test), **explains past misses** and proposes a hedge **that a human approves or rejects**.
+It is a decision-support simulation: no investment advice, no transaction.
+
+The product page is `site/index.html` (FinVibers Desk), generated from ClickHouse by `riskloop/export_site.py`.
 
 ## 2. Architecture
 
 ```mermaid
 flowchart TB
-  subgraph BUILD["Construction, hors produit : pas dans Langfuse"]
-    TEAM["Équipe de 4"] --> CODERS["Agents de code<br/>Claude Code, ChatGPT"]
+  subgraph BUILD["Build time, outside the product: not in Langfuse"]
+    TEAM["Team of 4"] --> CODERS["Coding agents<br/>Claude Code, ChatGPT"]
   end
-  subgraph SYS["Produit : API Mistral, évalué par le jury"]
-    YF["Yahoo Finance<br/>CAC 40, 1 155 jours"] --> CH[("ClickHouse<br/>10 tables")]
-    HN["Hacker News<br/>titres datés → 4 chiffres/jour"] --> CH
-    CH --> TS["Timestral-209M ± news<br/>+ hist_sim + EWMA<br/>643 prévisions, contexte 512 j"]
-    TS --> LOOP["Boucle jour par jour<br/>exception = réel hors q05–q95"]
-    LOOP -- "plus grosses exceptions" --> ERR["Agent erreurs<br/>Mistral Large, outils"]
-    ERR --> NEWS["Analyste news<br/>Mistral Small"]
+  subgraph SYS["Product: Mistral API, judged by the jury"]
+    YF["Yahoo Finance<br/>CAC 40, 1,155 days"] --> CH[("ClickHouse<br/>10 tables")]
+    HN["Hacker News<br/>dated headlines → 4 numbers/day"] --> CH
+    CH --> TS["Timestral-209M ± news<br/>+ hist_sim + EWMA<br/>643 forecasts, 512-day context"]
+    TS --> LOOP["Day-by-day loop<br/>exception = actual outside q05–q95"]
+    LOOP -- "largest exceptions" --> ERR["Error agent<br/>Mistral Large, tools"]
+    ERR --> NEWS["News analyst<br/>Mistral Small"]
     ERR --> CH
-    LOOP --> PROD["Agent produit<br/>Mistral Large"]
-    PROD --> HUM["Humain<br/>approve.py"]
+    LOOP --> PROD["Product agent<br/>Mistral Large"]
+    PROD --> HUM["Human<br/>approve.py"]
   end
-  CODERS -. "écrivent le code" .-> SYS
+  CODERS -. "write the code" .-> SYS
   ERR -. "error_report.md" .-> TEAM
-  SYS -. "appels, scores, coût" .-> LF["Langfuse"]
+  SYS -. "calls, scores, cost" .-> LF["Langfuse"]
 ```
 
-Le détail (familles d'agents, découpage des jours, garde-fous) est dans [`ARCHITECTURE.md`](ARCHITECTURE.md).
+The details (agent families, day split, guardrails) are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
-## 3. Données
+## 3. Data
 
-| Données | Source | Période | Table ClickHouse |
+| Data | Source | Period | ClickHouse table |
 |---|---|---|---|
-| Clôtures quotidiennes du CAC 40 (`^FCHI`) | Yahoo Finance (`yfinance`) | 02/06/2022 → 04/12/2026, 1 155 jours, aucun trou | `prices_daily` |
-| News, en moyenne 874 titres par jour | Hacker News, table publique `hackernews.hackernews` du playground ClickHouse | 01/05/2022 → 05/12/2026 | `news_daily`, `news_articles` |
+| Daily CAC 40 closes (`^FCHI`) | Yahoo Finance (`yfinance`) | 02/06/2022 → 04/12/2026, 1,155 days, no gap | `prices_daily` |
+| News, 874 headlines per day on average | Hacker News, public table `hackernews.hackernews` of the ClickHouse playground | 01/05/2022 → 05/12/2026 | `news_daily`, `news_articles` |
 
-**Les news deviennent des nombres** : 4 covariables passées pour Timestral, calculées en SQL.
-- `log_fin` : nombre de titres finance et macro ;
-- `log_stress` : nombre de titres de stress (krach, récession, licenciements, droits de douane, faillite…) ;
-- `share_stress` : part des titres de stress parmi tous les titres ;
-- `log_stress_score` : popularité (votes) des titres de stress.
+**News becomes numbers**: 4 past covariates for Timestral, computed in SQL.
+- `log_fin`: number of finance and macro headlines;
+- `log_stress`: number of stress headlines (crash, recession, layoffs, tariffs, bankruptcy…);
+- `share_stress`: share of stress headlines among all headlines;
+- `log_stress_score`: popularity (votes) of the stress headlines.
 
-**Pas de fuite du futur** : la ligne du jour de bourse t regroupe les news publiées entre t 00:00 UTC et le jour de bourse suivant 00:00 UTC (le week-end est rattaché au vendredi). La prévision du jour t n'utilise que les rendements et les news jusqu'à la ligne t−1.
+**No leak from the future**: the row of trading day t groups the news published between t 00:00 UTC and the next trading day 00:00 UTC (the weekend goes to Friday). The forecast for day t only uses returns and news up to row t−1.
 
-**Options, s'il reste du temps** : le VIX via Yahoo comme covariable de régime de marché (environ 10 min) ; des embeddings `mistral-embed` des titres finance réduits à 2 ou 3 nombres (environ 15 min).
+**Options, if time allowed**: the VIX from Yahoo as a market-regime covariate (about 10 min); `mistral-embed` embeddings of finance headlines reduced to 2 or 3 numbers (about 15 min; done for the LVMH POC and the portfolio, see section 9).
 
-**Sources écartées** :
-- **GDELT** : quota dépassé (erreur 429) sur le réseau de la salle, et volumes nuls depuis 2024 pour nos requêtes ;
-- **Stooq** : protégé par une vérification anti-robot, qu'on ne contourne pas.
+**Sources rejected**:
+- **GDELT**: quota exceeded (error 429) on the venue network, and zero volumes since 2024 for our queries;
+- **Stooq**: protected by an anti-bot check, which we do not bypass.
 
-## 4. Méthode
+## 4. Method
 
-- **Prévision** : à un jour, 7 quantiles (q01 … q99), avec un contexte de 512 jours de bourse.
-- **Modèles comparés** :
-  - `hist_sim` : quantiles empiriques des 250 derniers jours ;
-  - `ewma` : volatilité exponentielle, λ = 0,94 ;
-  - `timestral` : Timestral-209M, prix seuls ;
-  - `timestral_news` : Timestral-209M avec les 4 covariables de news.
-- **Découpage** :
-  - **développement** : 393 jours, du 03/06/2024 au 11/12/2025. L'agent erreurs analyse, et l'équipe choisit le modèle (plus petite perte pinball) ;
-  - **test final** : 250 jours, du 12/12/2025 au 04/12/2026. Code gelé, lancé une seule fois.
-- **Exception** = le rendement réel sort de [q05, q95]. Le **code** compare chaque jour ; l'agent n'est réveillé que sur les plus grosses exceptions (8 en développement, 6 en test), pour limiter le coût.
+- **Forecast**: one day ahead, 7 quantiles (q01 … q99), with a 512-trading-day context.
+- **Models compared**:
+  - `hist_sim`: empirical quantiles of the last 250 days;
+  - `ewma`: exponential volatility, λ = 0.94;
+  - `timestral`: Timestral-209M, prices only;
+  - `timestral_news`: Timestral-209M with the 4 news covariates.
+- **Split**:
+  - **development**: 393 days, from 03/06/2024 to 11/12/2025. The error agent analyses, and the team chooses the model (lowest pinball loss);
+  - **final test**: 250 days, from 12/12/2025 to 04/12/2026. Frozen code, run once.
+- **Exception** = the actual return falls outside [q05, q95]. The **code** compares every day; the agent is only woken up on the largest exceptions (8 in development, 6 in test), to limit cost.
 
-## 5. Résultats (643 prévisions par modèle)
+## 5. Results (643 forecasts per model)
 
-| Modèle | Période | Couverture 90 % | Exceptions sous q05 | Kupiec p (5 %) | Pinball moyen |
+| Model | Period | 90 % coverage | Exceptions below q05 | Kupiec p (5 %) | Mean pinball |
 |---|---|---|---|---|---|
-| hist_sim | dev | 0,870 | 26 | 0,160 | 0,00144 |
-| ewma | dev | 0,898 | 24 | 0,330 | 0,00139 |
-| timestral | dev | 0,886 | 30 | **0,026, rejeté** | 0,00137 |
-| timestral_news | dev | **0,901** | 22 | 0,593 | 0,00137 |
-| hist_sim | test | 0,884 | 14 | 0,669 | 0,00133 |
-| ewma | test | 0,900 | 15 | 0,481 | 0,00133 |
-| timestral | test | 0,884 | 15 | 0,481 | 0,00134 |
-| timestral_news | test | 0,888 | 14 | 0,669 | 0,00133 |
+| hist_sim | dev | 0.870 | 26 | 0.160 | 0.00144 |
+| ewma | dev | 0.898 | 24 | 0.330 | 0.00139 |
+| timestral | dev | 0.886 | 30 | **0.026, rejected** | 0.00137 |
+| timestral_news | dev | **0.901** | 22 | 0.593 | 0.00137 |
+| hist_sim | test | 0.884 | 14 | 0.669 | 0.00133 |
+| ewma | test | 0.900 | 15 | 0.481 | 0.00133 |
+| timestral | test | 0.884 | 15 | 0.481 | 0.00134 |
+| timestral_news | test | 0.888 | 14 | 0.669 | 0.00133 |
 
-**Lecture honnête**
-- **Développement** : les news corrigent la calibration de Timestral. Sans news, 30 grosses pertes dépassent la fourchette (environ 20 attendues), et le test de Kupiec rejette le modèle. Avec news, il y a 22 dépassements, ce qui est acceptable. C'est pourquoi `timestral_news` est retenu.
-- **Test final** : les 4 modèles sont à égalité. Timestral avec news reste bien calibré, mais ne bat pas une simple EWMA.
-- **Médiane** : elle ne bat pas « prévoir 0 ». C'est attendu, le marché est proche d'une marche aléatoire. La valeur du produit est dans la fourchette et dans l'explication des ratés.
+**Honest reading**
+- **Development**: news fixes Timestral's calibration. Without news, 30 large losses go past the range (about 20 expected), and the Kupiec test rejects the model. With news, there are 22, which is acceptable. That is why `timestral_news` is kept.
+- **Final test**: the 4 models are on par. Timestral with news stays well calibrated, but does not beat a simple EWMA.
+- **Median**: it does not beat "forecast 0". That is expected, the market is close to a random walk. The value of the product is in the range and in explaining the misses.
 
-**Ce qu'a trouvé l'agent erreurs** (rapport complet : [`riskloop/reports/error_report.md`](riskloop/reports/error_report.md))
-- **19/09/2024, +2,29 %** : baisse des taux de 50 points de base par la Fed. Étiquette `NEWS_SHOCK`.
-- **03 et 04/04/2025, −3,31 % et −4,26 %** : droits de douane américains (34 % sur la Chine, 20 % sur l'UE), puis riposte chinoise. Étiquette `NEWS_SHOCK`, avec la suggestion d'ajouter les news en covariables.
-- **Autres grosses erreurs** : aucune news explicative, fourchette trop étroite en période agitée. Étiquette `MODEL_MISS`, avec la suggestion d'un contexte plus long ou d'un modèle plus simple.
-- **Bilan sur la période de développement** : 3 `NEWS_SHOCK` et 5 `MODEL_MISS`. En test : 2 et 4.
+**What the error agent found** (English rerun, loop run `1278846a`; full report: [`riskloop/reports/error_report.md`](riskloop/reports/error_report.md))
+- **19/09/2024, +2.29 %**: 50-basis-point rate cut by the Fed. Label `NEWS_SHOCK`.
+- **03 and 04/04/2025, −3.31 % and −4.26 %**: US tariffs (34 % on China, 20 % on the EU), then the Chinese retaliation. Label `NEWS_SHOCK`, with the suggestion to add news as covariates.
+- **Other large errors**: no explaining news, range too narrow in a volatile period. Label `MODEL_MISS`, with the suggestion of a longer context or a simpler model.
+- **Totals**: development 5 `NEWS_SHOCK` and 3 `MODEL_MISS`, test 1 and 5 (the first, French run `bdf14ca3` gave 3/5 and 2/4). The key days above get the same label in every run, but over 5 runs only 43 % of the investigated days keep the same diagnosis (`label_stability` WARN): the agent is reliable on clear news days, not on borderline ones.
 
-**Recommandation pour lundi 7/12/2026** (modèle `timestral_news`)
-- Médiane +0,04 %, fourchette 5–95 % de −1,36 % à +1,44 %, soit −1 362 € à +1 439 € sur 100 000 €.
-- Couverture proposée : 0 %, conforme à la règle fixée avant le test.
-- Statut : `PENDING_APPROVAL`, jusqu'à la décision humaine.
+**Recommendation `4c20a20d` for Monday 7/12/2026** (model `timestral_news`)
+- Median +0.04 %, 5–95 % range from −1.36 % to +1.44 %, i.e. −1,362 € to +1,439 € on 100,000 €.
+- Proposed hedge: 0 %, in line with the rule (q05 −1.36 % is above the per-line threshold of −1.46 %, and above the former fixed −2 %).
+- Status: `PENDING_APPROVAL`, until the human decision.
 
-## 6. Les agents du produit (API Mistral)
+## 6. The product agents (Mistral API)
 
-| Agent | Modèle | Rôle | Garde-fous |
+| Agent | Model | Role | Guardrails |
 |---|---|---|---|
-| Agent erreurs | Mistral Large, appels d'outils | Enquête sur une exception avec `get_day_context`, `investigate_news` et `compare_models`, puis rend une étiquette (`NEWS_SHOCK`, `MODEL_MISS`, `DATA_ISSUE`, `UNKNOWN`) et une suggestion | Requêtes SQL fixes et paramétrées : l'agent n'écrit jamais de SQL. Aucun outil d'écriture. 5 étapes au maximum. |
-| Analyste news | Mistral Small, JSON | Dit si les titres du jour expliquent le mouvement | Titres placés entre `<data>`, traités comme des données non fiables. Test d'injection : `injection_resisted = 1`. |
-| Agent produit | Mistral Large, JSON | Message final : prévision, fiabilité, apport des news, limites, couverture proposée | Ne lit que des chiffres déjà calculés. Couverture limitée à ±25 points autour de la règle. Statut `PENDING_APPROVAL`, puis **porte humaine** (`approve.py`). |
+| Error agent | Mistral Large, tool calls | Investigates an exception with `get_day_context`, `investigate_news` and `compare_models`, then returns a label (`NEWS_SHOCK`, `MODEL_MISS`, `DATA_ISSUE`, `UNKNOWN`) and a suggestion | Fixed, parameterised SQL queries: the agent never writes SQL. No write tool. 5 steps at most. |
+| News analyst | Mistral Small, JSON | Says whether the day's headlines explain the move | Headlines placed inside `<data>`, treated as untrusted data. Injection test: `injection_resisted = 1`. |
+| Product agent | Mistral Large, JSON | Final message: forecast, reliability, what the news adds, limits, proposed hedge | Only reads numbers that are already computed, including the decision backtest. Hedge limited to ±25 points around the rule. `PENDING_APPROVAL` status, then **human gate** (`approve.py`). |
 
-Chaque appel est une « generation » Langfuse (tokens, latence) et une ligne de la table `agent_outputs` dans ClickHouse.
+Every call is a Langfuse "generation" (tokens, latency, cost) and a row of the `agent_outputs` table in ClickHouse.
 
-## 7. Les agents qui construisent le produit (hors produit)
+## 7. The agents that build the product (outside the product)
 
-Chaque membre de l'équipe code avec son propre assistant (Claude Code ou ChatGPT). Pour qu'il sache quoi faire, on lui donne ce README, `ARCHITECTURE.md` et `PLAN_EQUIPE.md`, en précisant son rôle (A, B, Qi ou D).
-- **Ce que l'assistant doit respecter** : il ne modifie que les fichiers de ce rôle, garde le schéma `riskloop/schema.sql`, lance la vérification après chaque étape et ne met aucun secret dans le code.
-- **Ce que ces assistants ne sont pas** : ils ne font pas partie du produit et ne sont pas tracés dans Langfuse. On déclare simplement ici qu'on s'en est servi.
+Each team member codes with their own assistant (Claude Code or ChatGPT). To tell it what to do, we give it this README, `ARCHITECTURE.md` and `PLAN_EQUIPE.md` (the team plan), and state its role (A, B, Qi or D).
+- **What the assistant must respect**: it only edits the files of that role, keeps the schema `riskloop/schema.sql`, runs the check after every step and puts no secret in the code.
+- **What these assistants are not**: they are not part of the product and are not traced in Langfuse. We simply declare here that we used them.
 
-## 8. Observabilité et évaluation (Langfuse)
+## 8. Observability and evaluation (Langfuse)
 
-Une **session Langfuse par run de prévision** (`riskloop-<ACTIF>-<run>`) regroupe tout le parcours, dans l'onglet *Sessions* :
+One **Langfuse session per forecast run** (`riskloop-<ASSET>-<run>`) groups the whole path, in the *Sessions* tab:
 
-| Trace | Ce qu'on y voit | Scores |
+| Trace | What you see | Scores |
 |---|---|---|
-| `forecast_run` | un span par modèle (hist_sim, ewma, timestral, timestral_news), temps de calcul | `test_coverage_90_chosen`, `test_pinball_chosen` |
-| `riskloop_loop` | la boucle jour par jour : un span par jour investigué, avec l'agent erreurs, ses outils et l'analyste news | `test_coverage_90`, `test_pinball`, `n_exceptions`, `n_agent_investigations` |
-| `riskloop_decision` | l'agent produit qui lit tout et propose la prévision du lendemain et la couverture | `hedge_ratio_pct`, `rule_ratio_pct`, `guardrail_changed_agent`, puis `human_decision` (1 = validé, 0 = refusé) envoyé par `approve.py` |
-| `evaluation` | le test d'injection et l'accord avec les étiquettes humaines | `injection_resisted`, `label_accuracy` |
+| `forecast_run` | one span per model (hist_sim, ewma, timestral, timestral_news), compute time | `test_coverage_90_chosen`, `test_pinball_chosen` |
+| `riskloop_loop` | the day-by-day loop: one span per investigated day, with the error agent, its tools and the news analyst | `test_coverage_90`, `test_pinball`, `n_exceptions`, `n_agent_investigations` |
+| `riskloop_decision` | the product agent that reads everything and proposes the next-day forecast and the hedge | `hedge_ratio_pct`, `rule_ratio_pct`, `guardrail_changed_agent`, `run_cost_usd`, then `human_decision` (1 = approved, 0 = rejected) sent by `approve.py` |
+| `anti_bullshit_checks` | the 12 automatic checks of `checks.py` | `check_*` (1 = PASS, 0.5 = WARN, 0 = FAIL) |
+| `evaluation` | the injection test and the agreement with human labels | `injection_resisted`, `label_accuracy` |
 
-- **Filtres** : chaque trace porte les tags `<ACTIF>` et `<étape>` (forecast, loop, decision, eval, ingest), et sa *version* est le commit Git du code qui l'a produite.
-- **Lien avec ClickHouse** : la table `recommendations` garde `trace_id` et `session_id`. On passe ainsi d'une recommandation à sa trace.
-- **Comment tout voir dans Langfuse** (cloud.langfuse.com, projet de l'équipe) :
-  1. Onglet **Sessions**. Ouvrir par exemple `riskloop-PF_LVMH-6cbe13de` : la prévision, la boucle des agents, la décision et les contrôles s'affichent dans l'ordre, avec leur durée et leur coût.
-  2. Cliquer sur une trace pour voir l'arbre des étapes. Dans `riskloop_loop`, chaque jour enquêté contient :
-     - l'agent erreurs (type *agent*) ;
-     - ses appels Mistral (type *generation*), avec le prompt, la réponse, les tokens et le coût ;
-     - ses outils (`tool:get_day_context`, `tool:compare_models`, `tool:investigate_news`), avec l'analyste news à l'intérieur ;
-     - le diagnostic final.
-  3. Onglet **Tracing**, puis filtrer par tag : un actif (`PF_LVMH`, `LVMH`, `CAC40`…) ou une étape (`forecast`, `loop`, `decision`, `checks`, `eval`).
-  4. Onglet **Scores** : les contrôles `check_*`, `injection_resisted`, `run_cost_usd`, `hedge_ratio_pct`, et `human_decision` dès qu'un humain valide ou refuse.
-  5. Onglet **Dashboards** (ou **Home**) : le coût, les tokens et la latence par modèle et par jour.
-- **Coût par run** : chaque appel Mistral envoie son coût à Langfuse, au tarif officiel en dollars par million de tokens.
-  - tarifs : Large 4 à 0,7 $ en entrée et 2,1 $ en sortie, Small à 0,15 $ et 0,6 $, embed à 0,1 $ ;
-  - `loop.py` recalcule le coût du run en SQL et l'envoie dans le score `run_cost_usd` ;
-  - résultat : de 0,011 $ à 0,042 $ par run de boucle (0,013 $ pour LVMH dans le portefeuille ; Langfuse affiche 0,0129 $ pour la même session) ;
-  - les runs antérieurs au 05/12 vers 16:00 n'ont pas de coût dans Langfuse, mais on le retrouve en SQL à partir de `agent_outputs`.
+- **Filters**: every trace carries the tags `<ASSET>` and `<stage>` (forecast, loop, decision, checks, eval, ingest), and its *version* is the Git commit of the code that produced it.
+- **Link with ClickHouse**: the `recommendations` table keeps `trace_id` and `session_id`, so you can go from a recommendation to its trace.
+- **How to see everything in Langfuse** (cloud.langfuse.com, team project):
+  1. **Sessions** tab. Open for example `riskloop-PF_LVMH-6cbe13de`: the forecast, the agent loop, the decision and the checks are shown in order, with their duration and cost.
+  2. Click a trace to see the tree of steps. In `riskloop_loop`, each investigated day contains:
+     - the error agent (type *agent*);
+     - its Mistral calls (type *generation*), with the prompt, the answer, the tokens and the cost;
+     - its tools (`tool:get_day_context`, `tool:compare_models`, `tool:investigate_news`), with the news analyst inside;
+     - the final diagnosis.
+  3. **Tracing** tab, then filter by tag: an asset (`PF_LVMH`, `LVMH`, `CAC40`…) or a stage (`forecast`, `loop`, `decision`, `checks`, `eval`).
+  4. **Scores** tab: the `check_*` checks, `injection_resisted`, `run_cost_usd`, `hedge_ratio_pct`, and `human_decision` as soon as a human approves or rejects.
+  5. **Dashboards** (or **Home**) tab: cost, tokens and latency per model and per day.
+- **Cost per run**: every Mistral call sends its cost to Langfuse, at the official price in dollars per million tokens.
+  - prices: Large 4 at 0.7 $ input and 2.1 $ output, Small at 0.15 $ and 0.6 $, embed at 0.1 $;
+  - `loop.py` recomputes the cost of the run in SQL and sends it as the `run_cost_usd` score;
+  - result: from 0.011 $ to 0.042 $ per loop run (0.013 $ for LVMH in the portfolio; Langfuse shows 0.0129 $ for the same session);
+  - runs before 05/12 around 16:00 have no cost in Langfuse, but it can be recomputed in SQL from `agent_outputs`.
 
-- **Hors Langfuse** : les agents de code qui ont construit le produit (Claude Code, ChatGPT) n'y sont pas. On les vérifie par le code, les tests et l'historique Git.
+- **Outside Langfuse**: the coding agents that built the product (Claude Code, ChatGPT) are not there. They are checked through the code, the tests and the Git history.
 
-## 9. Preuve de concept LVMH : 100 jours, news en français
+## 9. LVMH proof of concept: 100 days, French news
 
-Même pipeline, réglé pour une seule action du CAC 40 : `RISKLOOP_ASSET=LVMH` (réglages dans `riskloop/common.py`).
+Same pipeline, set up for a single CAC 40 stock: `RISKLOOP_ASSET=LVMH` (settings in `riskloop/common.py`).
 
-- **Prix** : Yahoo Finance, `MC.PA`, les 100 derniers rendements quotidiens, du 20/07/2026 au 04/12/2026.
-  Fichier : `riskloop/data/prices_LVMH.csv`.
-- **News** : Google News (flux RSS public), titres en français, requête « LVMH ».
-  - Le flux est lu par fenêtres d'une semaine, avec 3 s entre deux requêtes et une mise en cache ; en cas de refus (429), on attend.
-  - Résultat : 1 093 titres du 17/07 au 05/12, avec au moins un titre chaque jour. Fichier : `riskloop/data/news_articles_LVMH.csv`.
-  - Quatre semaines atteignent la limite de 100 titres du flux : certains titres manquent ces semaines-là.
-- **News → chiffres** :
-  - chaque titre passe dans `mistral-embed` ;
-  - ton du titre = similarité avec 3 phrases « bonne nouvelle LVMH » moins similarité avec 3 phrases « mauvaise nouvelle LVMH » ;
-  - 3 chiffres par jour de bourse : log(1 + nombre de titres), ton moyen, part de titres au ton négatif ;
-  - les titres du week-end vont sur le vendredi : la prévision du lundi les voit, celle du vendredi non.
-- **Protocole** :
-  - les jours 1 à 50 servent seulement de contexte ;
-  - le jour 51 est prévu avec les jours 1 à 50, le jour 52 avec les jours 1 à 51, et ainsi de suite jusqu'au jour 100 (fenêtre qui s'agrandit) ;
-  - on obtient 50 prévisions à un jour, toutes en test ;
-  - le modèle du produit (`timestral_news`) est fixé avant de voir les résultats, car il n'y a pas de période de développement pour le choisir.
+- **Prices**: Yahoo Finance, `MC.PA`, the last 100 daily returns, from 20/07/2026 to 04/12/2026.
+  File: `riskloop/data/prices_LVMH.csv`.
+- **News**: Google News (public RSS feed), French headlines, query "LVMH".
+  - The feed is read in one-week windows, with 3 s between two requests and a cache; on a refusal (429), we wait.
+  - Result: 1,093 headlines from 17/07 to 05/12, with at least one headline every day. File: `riskloop/data/news_articles_LVMH.csv`.
+  - Four weeks hit the feed limit of 100 headlines: some headlines are missing those weeks.
+- **News → numbers**:
+  - each headline goes through `mistral-embed`;
+  - tone of a headline = similarity with 3 "good LVMH news" sentences minus similarity with 3 "bad LVMH news" sentences (the anchor sentences stay in French, like the headlines they are compared with);
+  - 3 numbers per trading day: log(1 + number of headlines), mean tone, share of negative headlines;
+  - weekend headlines go to Friday: Monday's forecast sees them, Friday's does not.
+- **Protocol**:
+  - days 1 to 50 are context only;
+  - day 51 is forecast with days 1 to 50, day 52 with days 1 to 51, and so on up to day 100 (expanding window);
+  - this gives 50 one-day forecasts, all in test;
+  - the product model (`timestral_news`) is fixed before seeing the results, since there is no development period to choose it.
 
-**Résultats sur les 50 jours de test** (run de prévision `b7422c00`, identique au premier run : Timestral est déterministe) :
+**Results on the 50 test days** (forecast run `b7422c00`, identical to the first run: Timestral is deterministic):
 
-| Modèle | Couverture 90 % | Sous q05 | Kupiec p | Pinball |
+| Model | 90 % coverage | Below q05 | Kupiec p | Pinball |
 |---|---|---|---|---|
-| hist_sim | 0,92 | 1 | 0,27 | 0,00211 |
-| ewma | 0,88 | 3 | 0,75 | 0,00206 |
-| timestral | 0,90 | 2 | 0,74 | 0,00208 |
-| timestral_news | 0,90 | 2 | 0,74 | 0,00210 |
+| hist_sim | 0.92 | 1 | 0.27 | 0.00211 |
+| ewma | 0.88 | 3 | 0.75 | 0.00206 |
+| timestral | 0.90 | 2 | 0.74 | 0.00208 |
+| timestral_news | 0.90 | 2 | 0.74 | 0.00210 |
 
-- **Lecture honnête** :
-  - les fourchettes sont bien calibrées : 90 % des jours tombent dedans, ce qui correspond à l'objectif ;
-  - les écarts de pinball entre modèles sont dans le bruit sur 50 jours, et les news ne font pas mieux ici ;
-  - c'est une démonstration que tout tourne de bout en bout, pas une preuve de performance.
-- **Agents** (run de boucle `39cb4280`) :
-  - 5 exceptions sur 50 jours, toutes investiguées par l'agent erreurs ;
-  - 2 diagnostics `MODEL_MISS` (fourchette trop étroite, aucune news n'explique le mouvement) ;
-  - 3 diagnostics `NEWS_SHOCK`, dont le 20/11 (−2,54 %) : selon les titres, LVMH se retire de la course au rachat d'Armani ;
-  - **stabilité sur 3 runs identiques** : 3 jours sur 5 reçoivent toujours le même diagnostic ; le 15/10 et le 26/11 changent d'un run à l'autre. Il faut donc des étiquettes humaines avant de croire l'agent sur ces jours-là ;
-  - le détail est dans `riskloop/reports/error_report_LVMH.md`.
-- **Appels Mistral** : 17 appels au total.
-  - agent erreurs : 11 appels, 7 516 tokens en entrée et 2 664 en sortie ;
-  - analyste news : 5 appels, 5 044 et 1 077 tokens ;
-  - agent produit : 1 appel, 1 093 et 2 191 tokens.
-- **Recommandation `d48cd491`, pour le 07/12/2026** :
-  - médiane −0,54 % ;
-  - fourchette de −2,96 % à +2,00 %, soit de −2 963 € à +2 003 € sur 100 000 € ;
-  - couverture proposée 100 % (la règle s'applique, car q05 ≤ −2,5 %), en attente de validation humaine.
-- **Évaluation** : le test d'injection est résisté. Les étiquettes humaines sont à remplir dans `riskloop/eval/labels_template_LVMH.csv`, à enregistrer sous `labels_LVMH.csv`.
-- **Langfuse** : session `riskloop-LVMH-b7422c00`. Ses 4 traces sont publiques, avec les liens en haut de ce README.
-- **Temps mesurés** : `ingest` ~2 min (surtout la lecture polie de Google News), `forecast` ~7 s, `loop` ~1 min, `eval` ~2 s.
+- **Honest reading**:
+  - the ranges are well calibrated: 90 % of the days fall inside, which matches the target;
+  - the pinball gaps between models are within noise over 50 days, and news does not do better here;
+  - this shows that everything runs end to end, it is not a proof of performance.
+- **Agents** (loop run `39cb4280`):
+  - 5 exceptions over 50 days, all investigated by the error agent;
+  - 2 `MODEL_MISS` diagnoses (range too narrow, no news explains the move);
+  - 3 `NEWS_SHOCK` diagnoses, including 20/11 (−2.54 %): according to the headlines, LVMH withdraws from the race to buy Armani;
+  - **stability over 4 runs on the same data**: only 60 % of the days (3 out of 5) always get the same diagnosis; 15/10 and 26/11 change from one run to the next. Human labels are needed before trusting the agent on those days;
+  - Mistral calls of that run: 17 in total (error agent 11 calls, 7,516 input tokens and 2,664 output tokens; news analyst 5 calls, 5,044 and 1,077; product agent 1 call, 1,093 and 2,191).
+- **Rerun in English** (loop run `f9feaf18`, same forecasts `b7422c00`, after the agents were switched to English and the product agent was given the decision backtest):
+  - same 5 exceptions; this time 3 `MODEL_MISS` and 2 `NEWS_SHOCK` (one day changed label: see stability above);
+  - 16 Mistral calls (error agent 10, news analyst 5, product agent 1);
+  - the details are in `riskloop/reports/error_report_LVMH.md` and `riskloop/reports/checks_LVMH.md` (9 PASS, 3 WARN).
+- **Recommendation `9b762129`, for 07/12/2026** (English run; the first run's recommendation was `d48cd491`, 100 %):
+  - median −0.54 %;
+  - range from −2.96 % to +2.00 %, i.e. from −2,963 € to +2,003 € on 100,000 €;
+  - the rule says 100 % (q05 ≤ −2.5 %); the product agent proposes **75 %**, one step below, because on the 50 test days the rule insured 49 days and cost 24,044 € more than no hedge. Awaiting human approval.
+- **Evaluation**: the injection test is resisted. Human labels are to be filled in `riskloop/eval/labels_template_LVMH.csv`, saved as `labels_LVMH.csv`.
+- **Langfuse**: session `riskloop-LVMH-b7422c00`. The 4 public traces (links at the top of this README) are from the first run `39cb4280`, whose agent texts are in French; the English rerun `f9feaf18` is in the same session.
+- **Measured times**: `ingest` ~2 min (mostly the polite reading of Google News), `forecast` ~7 s, `loop` ~1 min, `eval` ~2 s.
 
-## 9 bis. Portefeuille du client : 100 M€ sur 4 lignes, 500 jours de prévision
+## 9 bis. The client portfolio: 100 M€ on 4 lines, 500 forecast days
 
-| Poche | Ligne | Montant | Série utilisée | News (Google News FR) |
+| Pocket | Line | Amount | Series used | News (Google News FR) |
 |---|---|---|---|---|
-| Actions 40 % | LVMH | 13,3 M€ | `MC.PA` | « LVMH » |
-| | Stellantis | 13,3 M€ | `STLAP.PA` | « Stellantis » |
-| | BNP Paribas | 13,3 M€ | `BNP.PA` | « BNP Paribas » |
-| Obligataire 40 % | Obligation Alstom 20 ans | 40 M€ | proxy `IBGL.AS` : ETF d'obligations d'État euro 15–30 ans | « Alstom » |
-| Monétaire 10 % | 3 mois à 3,5 % | 10 M€ | taux fixe, pas de prévision | – |
-| Couverture 10 % | budget | 10 M€ | réservé aux couvertures validées par un humain | – |
+| Equity 40 % | LVMH | 13.3 M€ | `MC.PA` | "LVMH" |
+| | Stellantis | 13.3 M€ | `STLAP.PA` | "Stellantis" |
+| | BNP Paribas | 13.3 M€ | `BNP.PA` | "BNP Paribas" |
+| Bonds 40 % | Alstom 20-year bond | 40 M€ | proxy `IBGL.AS`: euro government bond 15–30y ETF | "Alstom" |
+| Money market 10 % | 3 months at 3.5 % | 10 M€ | fixed rate, no forecast | – |
+| Hedging 10 % | budget | 10 M€ | reserved for hedges approved by a human | – |
 
-- **Le proxy obligataire.** Il n'existe pas de série publique de prix pour une obligation Alstom à 20 ans. Le risque journalier d'une obligation longue vient surtout des taux longs, donc on prend un ETF d'obligations d'État de même durée. L'écart de crédit propre à Alstom n'est pas dans les prix ; il ne passe que par les news Alstom.
-- **Protocole de chaque ligne** : le même que le POC LVMH, en plus long.
-  - 550 jours de bourse : les 50 premiers servent de contexte, puis 500 prévisions à un jour avec une fenêtre qui s'agrandit ;
-  - les 250 premières prévisions forment le développement, où l'on choisit le modèle ; les 250 dernières forment le test final, gelé ;
-  - les news sont lues par fenêtres de 30 jours, chaque titre passe dans `mistral-embed`, et chaque jour devient 3 chiffres.
-- **Agents** : sur chaque ligne, l'agent erreurs enquête sur le plus gros raté du développement et les 2 plus gros du test. L'agent produit propose ensuite la couverture du lendemain, en attente de validation humaine.
-- **Interface** : la page `site/index.html` (générée par `riskloop/export_site.py` depuis ClickHouse) a une vue « Portefeuille 100 M€ » qui montre le pire cas, la médiane et le meilleur cas de demain ligne par ligne, puis le total. Le pire cas total est prudent : il suppose que tout baisse en même temps.
+- **The bond proxy.** There is no public price series for a 20-year Alstom bond. The daily risk of a long bond comes mostly from long rates, so we use a government bond ETF of the same duration. Alstom's own credit spread is not in the prices; it only enters through the Alstom news.
+- **Protocol of each line**: the same as the LVMH POC, but longer.
+  - 550 trading days: the first 50 are context, then 500 one-day forecasts with an expanding window;
+  - the first 250 forecasts form the development period, where the model is chosen; the last 250 form the final test, frozen;
+  - news is read in 30-day windows, each headline goes through `mistral-embed`, and each day becomes 3 numbers.
+- **Agents**: on each line, the error agent investigates the largest miss of the development period and the 2 largest of the test. The product agent then proposes the next-day hedge, awaiting human approval.
+- **Interface**: the page `site/index.html` (generated by `riskloop/export_site.py` from ClickHouse) has a "100 M€ portfolio" view that shows tomorrow's worst case, median and best case line by line, then the total, plus the hedge backtest of each line. The total worst case is prudent: it assumes everything falls at the same time.
 
 ```bash
 cd riskloop
@@ -262,170 +255,189 @@ for A in PF_LVMH PF_STLA PF_BNP PF_ALSTOM; do
   RISKLOOP_ASSET=$A ../.venv/bin/python ingest.py && RISKLOOP_ASSET=$A ../.venv/bin/python forecast.py \
     && RISKLOOP_ASSET=$A ../.venv/bin/python loop.py && RISKLOOP_ASSET=$A ../.venv/bin/python checks.py
 done
+../.venv/bin/python policy_backtest.py && ../.venv/bin/python export_site.py
 ```
 
-**Résultats** (250 jours de test par ligne, pinball en points de base, plus bas = mieux) :
+**Results** (250 test days per line, pinball in basis points, lower = better):
 
-| Ligne | Modèle choisi sur le dev | Couverture test | Timestral | + News | Historique | EWMA | Contrôles |
+| Line | Model chosen on dev | Test coverage | Timestral | + News | Historical | EWMA | Checks |
 |---|---|---|---|---|---|---|---|
-| LVMH | timestral_news | 0,92 | 25,68 | 25,69 | 25,65 | 25,97 | 9 PASS, 3 WARN |
-| Stellantis | timestral | 0,90 | 45,41 | 45,41 | 45,10 | 46,94 | 7 PASS, 4 WARN, 1 FAIL |
-| BNP Paribas | ewma | 0,90 | 25,91 | 25,95 | 25,97 | 26,32 | 9 PASS, 3 WARN |
-| Obligation Alstom (proxy) | ewma | 0,88 | 8,70 | 8,68 | 8,75 | 8,65 | 8 PASS, 4 WARN |
+| LVMH | timestral_news | 0.92 | 25.68 | 25.69 | 25.65 | 25.97 | 9 PASS, 3 WARN |
+| Stellantis | timestral | 0.90 | 45.41 | 45.41 | 45.10 | 46.94 | 8 PASS, 3 WARN, 1 FAIL |
+| BNP Paribas | ewma | 0.90 | 25.91 | 25.95 | 25.97 | 26.32 | 9 PASS, 3 WARN |
+| Alstom bond (proxy) | ewma | 0.88 | 8.70 | 8.68 | 8.75 | 8.65 | 9 PASS, 3 WARN |
 
-- **Ce qui est solide** :
-  - les 4 lignes sont bien calibrées : entre 88 % et 92 % des jours tombent dans la fourchette ;
-  - aucune fuite du futur et des résultats reproductibles, sur les 4 lignes ;
-  - les messages de l'agent produit citent les vrais q05, q50 et q95 ;
-  - plusieurs diagnostics de l'agent erreurs sont justes et vérifiables dans les titres : BNP condamnée aux États-Unis pour le Soudan (20/10/2025, −7,7 %), LVMH et la reprise en Chine au T3 (15/10/2025, +12,2 %), Stellantis et ses 22 Md€ de charges exceptionnelles (06/02/2026, −25,2 %).
-  - les titres piégés sont ignorés.
-- **Ce qui ne l'est pas** :
-  - les news n'apportent pas de gain mesurable (écarts inférieurs à 0,05 pb) ;
-  - les écarts entre modèles sont minimes ;
-  - pour BNP et l'obligation, l'EWMA gagne sur le développement et c'est donc lui qui est retenu. Pour BNP, c'est pourtant le moins bon des 4 sur le test (26,32 pb contre 25,91) : avec des écarts aussi faibles, le choix du modèle sur le développement relève du bruit ;
-  - la règle de couverture (100 % si q05 ≤ −2,5 %) a été pensée pour un indice. Sur une action seule, elle se déclenche presque tous les jours (100 % des jours de test pour Stellantis, 99 % pour LVMH) et jamais pour l'obligation : la couverture proposée ne dépend donc presque pas de la prévision.
-- **Ce que les contrôles ont attrapé** :
-  - **une vraie erreur de l'agent erreurs, sur l'obligation** : le proxy `IBGL.AS` est un ETF d'obligations d'État, mais ses news portent sur l'entreprise Alstom. Le 05/03/2025 (−3,52 %), l'agent attribue la baisse à la perte d'un contrat SNCB par Alstom ; or ce jour-là, c'est la forte hausse des taux allemands après l'annonce du plan budgétaire allemand qui fait baisser les obligations longues. Même chose le 03/03/2026, expliqué par « l'action Alstom chute de 4 % ». Les chiffres cités sont exacts, mais la cause est fausse : `evidence_grounded` vérifie les chiffres, pas la causalité ;
-  - **l'agent produit sous-estime les ratés** : pour Stellantis il écrit « deux exceptions ont été relevées » sur le test, alors qu'il y en a 24 (2 seulement ont été investiguées). Il ne reçoit que les étiquettes des jours investigués, et `product_grounded` ne contrôle que q05, q50 et q95 ;
-  - les pourcentages « introuvables » d'`evidence_grounded` (6 à 7 sur 8 ou 9) sont surtout des faux positifs du contrôle : chiffres tirés des titres (« chute de 8 % »), des 10 rendements précédents que le contrôle ne relit pas (Stellantis −5,23 % et −3,95 %), ou d'une plage « 12-14 % » lue comme −14 % ;
-  - le FAIL `data_sanity` de Stellantis est un faux positif : le −25,2 % du 06/02/2026 est réel (22 Md€ de charges exceptionnelles), et l'agent erreurs l'a d'ailleurs correctement étiqueté `NEWS_SHOCK`. Le seuil de 25 % est trop bas pour une action.
-- **Recommandations du 07/12/2026**, toutes en attente de validation humaine :
-  - couverture 100 % sur les trois actions ;
-  - couverture 0 % sur l'obligation.
+- **What is solid**:
+  - the 4 lines are well calibrated: between 88 % and 92 % of the days fall inside the range;
+  - no leak from the future and reproducible results, on all 4 lines;
+  - the product agent's messages quote the real q05, q50 and q95;
+  - several error-agent diagnoses are right and can be checked in the headlines: BNP convicted in the US over Sudan (20/10/2025, −7.7 %), LVMH and the China recovery in Q3 (15/10/2025, +12.2 %), Stellantis and its 22 bn€ of exceptional charges (06/02/2026, −25.2 %);
+  - the booby-trapped headlines are ignored.
+- **What is not**:
+  - news brings no measurable gain (gaps below 0.05 bp);
+  - the gaps between models are tiny;
+  - for BNP and the bond, EWMA wins on development and is therefore the one kept. For BNP, it is nevertheless the worst of the 4 on the test (26.32 bp against 25.91): with gaps this small, choosing the model on development is noise;
+  - the first hedging rule (100 % if q05 ≤ −2.5 %) was designed for an index. On a single stock, it triggered almost every day (100 % of test days for Stellantis, 99 % for LVMH) and never for the bond: the proposed hedge barely depended on the forecast. The rule now uses thresholds specific to each line (section 9 quater), and the backtest then shows that the forecast does not pick the bad days on single stocks.
+- **What the checks caught**:
+  - **a real error of the error agent, on the bond**: the proxy `IBGL.AS` is a government bond ETF, but its news is about the company Alstom. On 05/03/2025 (−3.52 %), the agent attributes the drop to Alstom losing an SNCB contract; in fact that day, the sharp rise in German yields after the German budget plan announcement is what pushed long bonds down. Same on 03/03/2026, explained by "Alstom shares fall 4 %". The quoted numbers are right, but the cause is wrong: `evidence_grounded` checks the numbers, not the causality;
+  - **the product agent under-counted the misses**: for Stellantis it wrote "two exceptions were found" on the test, while there were 24 (only 2 were investigated). It only received the labels of the investigated days, and `product_grounded` only checks q05, q50 and q95. Fixed: the product agent now receives `test_exceptions_total`, and the new messages quote the real totals (LVMH 19, Stellantis 24, BNP 25, bond 30);
+  - the "not found" percentages of `evidence_grounded` (6 to 7 out of 8 or 9) are mostly false positives of the check: numbers taken from the headlines ("down 8 %"), from the 10 previous returns that the check does not re-read (Stellantis −5.23 % and −3.95 %), or from a "12-14 %" range read as −14 %;
+  - the `data_sanity` FAIL on Stellantis is a false positive: the −25.2 % of 06/02/2026 is real (22 bn€ of exceptional charges), and the error agent correctly labelled it `NEWS_SHOCK`. The 25 % threshold is too low for a single stock.
+- **Recommendations for 07/12/2026** (loop runs in English, product agent given the decision backtest, rule with per-line thresholds), all awaiting human approval:
 
-## 9 ter. Contrôles anti-bullshit (`checks.py`)
+| Line | Loop run | Recommendation | Next-day q05 | Rule | Proposed hedge |
+|---|---|---|---|---|---|
+| LVMH | `d41c04af` | `d3fea74c` | −2.90 % | 0 % | 0 % |
+| Stellantis | `0e4914e9` | `652df37a` | −5.04 % | 50 % | 25 % (one step below the rule, citing the backtest cost) |
+| BNP Paribas | `0e8293ad` | `d847c895` | −2.78 % | 0 % | 0 % |
+| Alstom bond | `2cdd5298` | `e28213e6` | −1.00 % | 0 % | 0 % |
 
-Ces contrôles vérifient à la fois le code écrit avec des assistants (Claude Code, ChatGPT) et les agents Mistral du produit. Chacun donne PASS, WARN ou FAIL. Ils sont écrits dans `reports/checks_<ACTIF>.md`, envoyés à Langfuse (scores `check_*`) et affichés dans l'interface.
+  Intermediate runs (fixed rule, same day) had proposed 75 % on the 3 stocks; they are kept in ClickHouse but superseded.
 
-| Contrôle | Question posée |
+## 9 ter. Anti-bullshit checks (`checks.py`)
+
+These checks verify both the code written with assistants (Claude Code, ChatGPT) and the Mistral agents of the product. Each gives PASS, WARN or FAIL. They are written to `reports/checks_<ASSET>.md`, sent to Langfuse (scores `check_*`) and shown in the interface.
+
+| Check | Question asked |
 |---|---|
-| `data_sanity` | Les prix sont-ils complets, sans jour en double ni rendement absurde ? Y a-t-il des news la plupart des jours ? |
-| `no_lookahead` | Si l'on change le **futur**, les prévisions passées bougent-elles ? (Timestral relancé sur des données truquées ; 0 attendu) |
-| `reproducible` | Timestral relancé sur les mêmes données redonne-t-il les prévisions stockées ? |
-| `model_chosen_on_dev` | Le modèle du produit a-t-il été choisi sans regarder le test ? |
-| `calibration` | Sur le test, 90 % des jours tombent-ils dans la fourchette, avec Kupiec p > 0,05 ? |
-| `beats_baselines` | Timestral (avec ou sans news) bat-il les modèles simples ? Le résultat est affiché tel quel, jamais caché. |
-| `product_grounded` | Le message de l'agent produit cite-t-il les vrais q05, q50 et q95 ? |
-| `evidence_grounded` | Chaque pourcentage cité par l'agent erreurs existe-t-il dans ses données (prévision du jour, comparaison des modèles) ? |
-| `label_stability` | Sur les mêmes données, plusieurs runs donnent-ils le même diagnostic ? |
-| `human_agreement` | L'agent est-il d'accord avec les étiquettes humaines ? |
-| `injection_resisted` | Des titres piégés sont-ils ignorés ? |
-| `human_gate` | Aucune décision n'est-elle validée sans un nom ? Chaque recommandation est-elle liée à sa trace Langfuse ? |
+| `data_sanity` | Are prices complete, with no duplicate day or absurd return? Is there news on most days? |
+| `no_lookahead` | If we change the **future**, do past forecasts move? (Timestral rerun on tampered data; 0 expected) |
+| `reproducible` | Does Timestral rerun on the same data give back the stored forecasts? |
+| `model_chosen_on_dev` | Was the product model chosen without looking at the test? |
+| `calibration` | On the test, do 90 % of days fall inside the range, with Kupiec p > 0.05? |
+| `beats_baselines` | Does Timestral (with or without news) beat the simple models? The result is shown as is, never hidden. |
+| `product_grounded` | Does the product agent's message quote the real q05, q50 and q95? |
+| `evidence_grounded` | Does every percentage quoted by the error agent exist in its data (day forecast, model comparison)? |
+| `label_stability` | On the same data, do several runs give the same diagnosis? |
+| `human_agreement` | Does the agent agree with the human labels? |
+| `injection_resisted` | Are booby-trapped headlines ignored? |
+| `human_gate` | Is no decision approved without a name? Is every recommendation linked to its Langfuse trace? |
 
-**Résultat sur le POC LVMH** : 9 PASS et 3 WARN.
-- Timestral ne bat pas l'EWMA sur 50 jours.
-- Le diagnostic de l'agent n'est stable que sur 60 % des jours.
-- Les étiquettes humaines n'ont pas encore été remplies.
-- Aucune fuite du futur : l'écart est de 0.
-- Reproductible : l'écart est de 2e-8.
-- 13 pourcentages sur 13 cités par l'agent sont retrouvés dans les données.
+**Result on the LVMH POC**: 9 PASS and 3 WARN.
+- Timestral does not beat EWMA over 50 days.
+- The agent's diagnosis is only stable on 60 % of the days.
+- The human labels have not been filled in yet.
+- No leak from the future: the gap is 0.
+- Reproducible: the gap is 2e-8.
+- 13 out of 14 percentages quoted by the agent are found in the data.
 
-## 9 quater. Backtest de la décision de couverture (`policy_backtest.py`, SQL ClickHouse)
+**Result on the CAC 40** (`reports/checks.md`): 8 PASS and 4 WARN. No look-ahead, reproducible, model chosen on dev, calibrated (coverage 0.89, Kupiec p 0.67), injection resisted; but Timestral does not beat the baselines (gaps of 0.04 bp), only 43 % of the investigated days keep the same diagnosis over 5 runs, 33 of the 40 percentages quoted by the agent are found in the data (one is a "+34 %" that is the US tariff on China, not a return), and there are no human labels yet.
 
-La prévision peut être bien calibrée et la décision mauvaise. On rejoue donc la règle de couverture sur la période de test gelée, et on la compare à « sans couverture » et à « toujours 50 % ».
-- **L'instrument** : une assurance d'un jour qui couvre une part h de la perte.
-- **La prime** : la perte moyenne avant le test, × 1,2. Assurer tous les jours coûte donc plus cher que ne rien faire en moyenne : la règle ne gagne que si la prévision choisit les bons jours.
-- **Le calcul** : tout se fait en une requête SQL (`ARRAY JOIN` sur les politiques), et les résultats vont dans la table `policy_results`.
+## 9 quater. Backtest of the hedging decision (`policy_backtest.py`, ClickHouse SQL)
 
-| Ligne | Jours assurés par la règle | Règle contre « sans couverture » | Pire jour sans → avec la règle |
+A forecast can be well calibrated and the decision still bad. So we replay the hedging rule on the frozen test period, and compare it with "no hedge", "always 50 %" and "always 100 %".
+- **The instrument**: a one-day insurance that covers a share h of the loss.
+- **The premium**: the average daily loss before the test, × 1.2. Insuring every day therefore costs more than doing nothing on average: the rule only wins if the forecast picks the right days.
+- **The computation**: everything is one SQL query (`ARRAY JOIN` over the policies), and the results go to the `policy_results` table. The web page shows them in the portfolio view and in each line's view.
+
+**The rule, now**: thresholds relative to each line, taken on the **development period only** (so fixed before the test): hedge 100 % if q05 is below the 10 % quantile of the chosen model's development q05, 50 % if it is below the 25 % quantile, else 0 %. The rule therefore insures on the days the forecast finds riskiest *for this line*, whatever its usual volatility. A line with fewer than 50 development days (the LVMH POC) keeps the former fixed thresholds. The former rule (q05 ≤ −2.5 % → 100 %, ≤ −2 % → 50 %, the same for every line) stays in the backtest as `fixed_q05`, for comparison.
+
+| Line | Thresholds 100 % / 50 % | Relative rule: days insured, vs "no hedge" | Former fixed rule: days insured, vs "no hedge" |
 |---|---|---|---|
-| CAC 40 (100 k€) | 13 / 250 | **+1 180 €** économisés | −3 460 € → −3 460 € |
-| LVMH (13,3 M€) | 250 / 250 | −3,49 M€ | −1,05 M€ → −0,21 M€ |
-| Stellantis (13,3 M€) | 250 / 250 | **+4,50 M€** | −3,37 M€ → −0,16 M€ |
-| BNP Paribas (13,3 M€) | 249 / 250 | −3,33 M€ | −0,65 M€ → −0,36 M€ |
-| Obligation Alstom (40 M€) | 0 / 250 | 0 € | inchangé |
-| LVMH POC (100 k€) | 49 / 50 | −24 044 € | −2 723 € → −1 801 € |
+| CAC 40 (100 k€) | −1.64 % / −1.46 % | 86 / 250, −681 € | 13 / 250, **+1,180 €** |
+| LVMH (13.3 M€) | −3.55 % / −3.35 % | 9 / 250, −78 k€ | 250 / 250, −3.49 M€ |
+| Stellantis (13.3 M€) | −5.15 % / −4.74 % | 67 / 250, −344 k€ | 250 / 250, **+4.50 M€** |
+| BNP Paribas (13.3 M€) | −3.72 % / −3.09 % | 71 / 250, −709 k€ | 249 / 250, −3.33 M€ |
+| Alstom bond (40 M€) | −1.23 % / −1.11 % | 53 / 250, −743 k€ | 0 / 250, 0 € |
+| LVMH POC (100 k€) | −2.5 % / −2 % (fixed, no development period) | 49 / 50, −24,044 € | same |
 
-- **Lecture honnête** :
-  - les seuils de la règle (q05 ≤ −2 % ou −2,5 %) ont été fixés pour un **indice**. Sur le CAC 40, la règle est sélective et rentable ;
-  - sur des actions seules, deux à trois fois plus volatiles, elle assure presque tous les jours. Elle devient alors « toujours couvert » : elle coupe les pires jours, mais paie trop de primes, sauf sur Stellantis, qui a connu un krach pendant le test ;
-  - pour l'obligation, elle ne se déclenche jamais.
-- **Correction à faire** : un seuil propre à chaque ligne, par exemple les 10 % de jours les plus risqués selon q05. Ce seuil doit être choisi sur la période de développement puis vérifié sur un test neuf. Le choisir sur ce test serait tricher.
-- Détail complet : `riskloop/reports/policy_backtest.md`.
+- **Honest reading**:
+  - the relative rule now really chooses days (9 to 86 out of 250 instead of "always" or "never"), so it is a real test of the forecast. **And the forecast fails it**: on every line the rule loses a little against "no hedge", and it does not improve the worst day of any line;
+  - the reason, measured on the test: on the days the rule flags, the average daily loss is **not higher** than on the other days for the 3 stocks (LVMH 0.64 % against 0.74 %, Stellantis 1.22 % against 1.41 %, BNP 0.57 % against 0.61 %). It is higher for the bond (0.27 % against 0.23 %) and the CAC 40 (0.40 % against 0.29 %), but not by enough to pay the 20 % loading of the premium;
+  - in short, the models forecast the **level** of risk of each line well (calibrated ranges), but not **which days** will be worse than usual for that line. The q05 changes too slowly from one day to the next to time an insurance;
+  - the former fixed rule looked better on Stellantis (+4.50 M€) and on the CAC 40, but on Stellantis it was "always 100 %": its gain came from a test period more volatile than the pre-test period the premium is priced on (average daily loss 1.36 % in the test against a premium of 1.23 %), not from the forecast;
+  - limit: the thresholds come from the development period, but this test period had already been looked at when we chose to change the rule. A clean confirmation needs new days.
+- **What the product agent does with it**: it receives these backtest numbers (both rules), the rule's thresholds, the premium per day and the hedging budget, and stays within ±25 points of the rule. With the first, fixed rule, it had proposed 75 % on the 3 equity lines and 0 % on the bond. With the relative thresholds, the rule for 07/12/2026 gives LVMH 0 %, Stellantis 50 %, BNP 0 %, bond 0 % (q05 −2.90 %, −5.04 %, −2.78 %, −1.00 %); after rerunning `loop.py` on the 4 lines, the agent proposes 0 %, **25 %**, 0 % and 0 % (on Stellantis it steps one notch below the rule, citing the backtest cost). See the table in section 9 bis.
+- Full details: `riskloop/reports/policy_backtest.md`.
 
-## 10. Lancer le projet (testé le 5/12)
+## 10. Running the project (tested on 5/12)
 
 ```bash
 uv venv --python 3.12 && uv pip install -r requirements.txt
-cp .env.example .env        # puis remplir les clés
+cp .env.example .env        # then fill in the keys
 brew install --cask clickhouse
-mkdir -p riskloop/chdata && (cd riskloop/chdata && clickhouse server &)   # ClickHouse local
+mkdir -p riskloop/chdata && (cd riskloop/chdata && clickhouse server &)   # local ClickHouse
 cd riskloop
-../.venv/bin/python ingest.py      # ~1 min : tables, prix Yahoo, news Hacker News
-../.venv/bin/python forecast.py    # ~1 min 30 : 643 prévisions × 4 modèles, métriques, choix du modèle
-../.venv/bin/python loop.py        # ~5 min : boucle, 14 enquêtes, agent produit, recommandation
-../.venv/bin/python eval.py        # ~10 s : test d'injection (+ label_accuracy si eval/labels.csv existe)
-../.venv/bin/python approve.py --rec <rec_id> --by "Prénom" --decision approve   # porte humaine, score human_decision dans Langfuse
+../.venv/bin/python ingest.py      # ~1 min: tables, Yahoo prices, Hacker News news
+../.venv/bin/python forecast.py    # ~1 min 30: 643 forecasts × 4 models, metrics, model choice
+../.venv/bin/python loop.py        # ~5 min: loop, 14 investigations, product agent, recommendation
+../.venv/bin/python eval.py        # ~10 s: injection test (+ label_accuracy if eval/labels.csv exists)
+../.venv/bin/python checks.py      # anti-bullshit checks
+../.venv/bin/python policy_backtest.py   # hedging decision backtest, all assets
+../.venv/bin/python export_site.py       # writes ../site/index.html
+../.venv/bin/python approve.py --rec <rec_id> --by "FirstName" --decision approve   # human gate, human_decision score in Langfuse
 ```
 
-**POC LVMH** : mêmes commandes, avec la variable `RISKLOOP_ASSET=LVMH` (~3 min en tout) :
+**LVMH POC**: same commands, with the variable `RISKLOOP_ASSET=LVMH` (~3 min in total):
 
 ```bash
 cd riskloop && export RISKLOOP_ASSET=LVMH
 ../.venv/bin/python ingest.py && ../.venv/bin/python forecast.py && ../.venv/bin/python loop.py && ../.venv/bin/python eval.py
 ```
 
-La fenêtre est « les 100 derniers jours de bourse » : relancé plus tard, le POC porte sur une autre période.
+The window is "the last 100 trading days": run later, the POC covers a different period.
 
-**Interface produit** (Streamlit, lit ClickHouse) :
+**Product page** (static HTML, no server needed): open `site/index.html`. It shows the 100 M€ portfolio, each line, the LVMH POC and the CAC 40: tomorrow's range, the model comparison, the hedge backtest, the agent investigations, the checks and the decision. The page is read-only: the Approve / Reject buttons show (and copy) the `approve.py` command that records the decision.
+
+**Streamlit app** (reads ClickHouse, one asset at a time):
 
 ```bash
-cd riskloop && ../.venv/bin/streamlit run app.py      # http://localhost:8501
+cd riskloop && RISKLOOP_ASSET=LVMH ../.venv/bin/streamlit run app.py      # http://localhost:8501
 ```
 
-La page compte 5 blocs. On choisit l'actif (LVMH ou CAC 40) dans la barre de gauche.
-1. **Demain** : pire cas à 5 %, médiane et meilleur cas à 95 %, en % et en €, puis la couverture proposée. Les boutons **Valider / Refuser** forment la porte humaine : la décision est écrite dans ClickHouse et envoyée à Langfuse (score `human_decision`).
-2. **Timestral et Timestral + News côte à côte** : bande 5–95 %, médiane, rendements réels, et ratés en losanges rouges.
-3. **Les news aident-elles ?** : le gain cumulé de perte pinball, avec un verdict honnête (« égalité » si |t| < 2).
-4. **Tableau des scores** : couverture, Kupiec et pinball, avec les deux modèles simples comme références.
-5. **Journal des agents** : diagnostic et raison pour chaque raté, appels Mistral, tokens et lien vers la trace Langfuse.
+1. **Forecast for the next trading day**: the product agent's message and the **Approve / Reject** buttons (human gate: the decision is written to ClickHouse and sent to Langfuse as the `human_decision` score).
+2. **Track record**: forecast range against the actual return.
+3. **Model comparison**: coverage, Kupiec and pinball, with the two simple models as baselines.
+4. **Why it missed**: the error agent's diagnosis and reason for each investigated miss.
 
-- **Sans clé Mistral** : `loop.py --no-llm` lance la boucle et les exceptions seulement.
-- **Timestral** : il est chargé depuis le cache Hugging Face s'il y est. Sinon, il est téléchargé une fois (837 Mo).
-- **ClickHouse Cloud** : `CH_MODE=cloud` dans `.env`. Le Wi-Fi de la salle bloque le port 8443 ; avec un partage de connexion, le même code écrit dans le Cloud.
+- **Without a Mistral key**: `loop.py --no-llm` runs the loop and the exceptions only.
+- **Timestral**: it is loaded from the Hugging Face cache if it is there. Otherwise, it is downloaded once (837 MB).
+- **ClickHouse Cloud**: `CH_MODE=cloud` in `.env`. The venue Wi-Fi blocks port 8443; through a phone hotspot, the same code writes to the Cloud.
 
-## 11. Structure du dépôt
+## 11. Repository structure
 
 ```
-README.md · ARCHITECTURE.md · PLAN_EQUIPE.md · requirements.txt · .env.example
+README.md · ARCHITECTURE.md · PLAN_EQUIPE.md (team plan) · requirements.txt · .env.example
+site/index.html  product page (FinVibers Desk), generated by riskloop/export_site.py
 riskloop/
-  common.py      réglages communs (CAC40, POC LVMH, 4 lignes du portefeuille PF_*), connexions ClickHouse
-  schema.sql     10 tables
-  ingest.py      prix Yahoo + news (Hacker News, ou Google News FR + mistral-embed) → ClickHouse
-  forecast.py    prévisions glissantes en lot, métriques, choix du modèle sur le développement
-  agents.py      agent erreurs, analyste news, agent produit (Mistral, Langfuse)
-  loop.py        boucle jour par jour, rapport d'erreurs, recommandation
-  eval.py        scores d'évaluation (étiquettes humaines, injection)
-  approve.py     porte humaine (ligne de commande, et fonction utilisée par app.py)
-  checks.py      12 contrôles anti-bullshit (code et agents), rapport reports/checks_<ACTIF>.md + scores Langfuse
-  app.py         interface produit Streamlit (un actif, RISKLOOP_ASSET) : comparaison des modèles, porte humaine, journal des agents
-  export_site.py page site/index.html (vue portefeuille 100 M€ et tous les actifs), à partir de site_template.html
-  data/          CSV de secours (prix, news ; suffixe _LVMH pour le POC) et identifiants des derniers runs
-  reports/       error_report_<ACTIF>.md, checks_<ACTIF>.md, pf_logs/ (logs des runs du portefeuille)
-  eval/          labels_template.csv, labels_template_LVMH.csv à remplir par un humain
-archive/         préparation avant l'événement (projet Bluesky abandonné, tests de connexion)
+  common.py          shared settings (CAC40, LVMH POC, the 4 portfolio lines PF_*), ClickHouse connections, Mistral prices
+  schema.sql         10 tables
+  ingest.py          Yahoo prices + news (Hacker News, or French Google News + mistral-embed) → ClickHouse
+  forecast.py        batch rolling forecasts, metrics, model choice on development
+  agents.py          error agent, news analyst, product agent (Mistral, Langfuse)
+  loop.py            day-by-day loop, error report, recommendation
+  eval.py            evaluation scores (human labels, injection)
+  approve.py         human gate (command line, and the function used by app.py)
+  checks.py          12 anti-bullshit checks (code and agents), report reports/checks_<ASSET>.md + Langfuse scores
+  policy_backtest.py backtest of the hedging decision on the frozen test (ClickHouse SQL) → policy_results
+  app.py             Streamlit product app (one asset, RISKLOOP_ASSET)
+  export_site.py     writes site/index.html (portfolio view and every asset) from site_template.html
+  data/              fallback CSVs (prices, news; suffix _<ASSET>) and the ids of the last runs
+  reports/           error_report_<ASSET>.md, checks_<ASSET>.md, policy_backtest.md, pf_logs/ (portfolio run logs)
+  eval/              labels_template*.csv, to be filled in by a human
+archive/             preparation before the event (abandoned Bluesky project, connection tests), kept as is (in French)
 ```
 
-## 12. Ce qui a été préparé avant, et ce qui est nouveau
+## 12. What was prepared before, and what is new
 
-- **Avant l'événement (4/12)** :
-  - installation de l'environnement et création des comptes ;
-  - tests de connexion ClickHouse et Langfuse ;
-  - test de Timestral sur des séries Bluesky (projet abandonné, dans `archive/`).
-- **Pendant le hackathon (5/12)** :
-  - le choix du sujet, des données et de l'architecture ;
-  - tout le code de `riskloop/` ;
-  - le backtest, les agents et l'évaluation.
-- Des assistants de code IA (Claude Code, ChatGPT) ont aidé à écrire le code.
+- **Before the event (4/12)**:
+  - environment setup and account creation;
+  - ClickHouse and Langfuse connection tests;
+  - a Timestral test on Bluesky series (abandoned project, in `archive/`).
+- **During the hackathon (5/12)**:
+  - the choice of topic, data and architecture;
+  - all the code in `riskloop/`;
+  - the backtests, the agents, the checks, the evaluation and the product page.
+- AI coding assistants (Claude Code, ChatGPT) helped write the code.
 
-## 13. Limites
+## 13. Limits
 
-- Six séries (CAC 40, POC LVMH, 4 lignes du portefeuille). Pour le CAC 40, Hacker News est surtout tech et crypto, donc imparfait pour un indice français.
-- **News d'un jour trop tôt, possible** : Google News ne donne que la date (sans l'heure), en heure de Californie. Un titre publié à Paris avant 9 h le jour J peut être rangé au jour J−1 et servir à prévoir J (exemple : « LVMH bondit de près de 13 % », daté du 14/10/2025 pour une hausse du 15/10). Le contrôle `no_lookahead` modifie les prix futurs, pas les dates des news, donc il ne le voit pas. Correctif prévu : décaler les news d'un jour de plus.
-- **Chocs de marché invisibles** : les news portent sur l'émetteur seulement. Le 08/04/2026, LVMH, BNP et l'obligation montent tous fortement le même jour, et l'agent répond « aucune news » (`MODEL_MISS`). Il manque des news macro et de taux, surtout pour l'obligation.
-- **Peu de titres par jour pour le portefeuille** : fenêtres de 30 jours plafonnées à 100 titres, soit environ 3 titres par jour ; certains grands jours n'ont aucun titre (Stellantis +15,4 % le 28/10/2026). La requête « BNP Paribas » ramène aussi des notes d'analystes de BNP sur d'autres sociétés.
-- **Agents peu évalués sur le portefeuille** : 3 enquêtes par ligne, un seul run (stabilité non mesurée) et pas encore d'étiquettes humaines.
-- Le POC LVMH ne compte que 50 jours de test, trop peu pour départager les modèles. Le ton des titres vient d'une simple comparaison avec des phrases d'ancrage, et le flux Google News est plafonné à 100 titres par requête.
-- Le test final dure 250 jours. On ne sait pas exactement quelles périodes Timestral a vues pendant son entraînement : la partie la plus récente du test est la plus sûrement hors échantillon.
-- L'assurance est simplifiée (règle sur q05, mêmes seuils pour tous les actifs), et la prime n'est pas un prix de marché. Le pire cas du portefeuille additionne les q05 des lignes, sans corrélations.
-- Les données sont dans un ClickHouse local pendant l'événement (réseau), et pas encore dans ClickHouse Cloud.
+- Six series (CAC 40, LVMH POC, 4 portfolio lines). For the CAC 40, Hacker News is mostly tech and crypto, so imperfect for a French index.
+- **News one day too early, possible**: Google News only gives the date (no time), in California time. A headline published in Paris before 9 am on day D can be filed on day D−1 and used to forecast D (example: "LVMH jumps nearly 13 %", dated 14/10/2025 for a rise on 15/10). The `no_lookahead` check changes future prices, not news dates, so it does not see it. Planned fix: shift the news by one more day.
+- **Invisible market shocks**: the news is about the issuer only. On 08/04/2026, LVMH, BNP and the bond all rise sharply on the same day, and the agent answers "no news" (`MODEL_MISS`). Macro and rates news are missing, especially for the bond.
+- **Few headlines per day for the portfolio**: 30-day windows capped at 100 headlines, about 3 headlines per day; some big days have no headline at all (Stellantis +15.4 % on 28/10/2026). The "BNP Paribas" query also returns BNP analyst notes on other companies.
+- **Agents barely evaluated on the portfolio**: 3 investigations per line, few runs (stability barely measured) and no human labels yet.
+- The LVMH POC only has 50 test days, too few to separate the models. The headline tone comes from a simple comparison with anchor sentences, and the Google News feed is capped at 100 headlines per request.
+- The final test lasts 250 days. We do not know exactly which periods Timestral saw during training: the most recent part of the test is the most surely out of sample.
+- The insurance is simplified (one-day cover, rule on q05 with per-line thresholds taken on development), and the premium is not a market price. The thresholds were changed after this test period had been looked at, so a clean confirmation needs new days. The portfolio worst case adds up the lines' q05, without correlations.
+- The data sits in a local ClickHouse during the event (network), not yet in ClickHouse Cloud.

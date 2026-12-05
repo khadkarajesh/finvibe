@@ -1,0 +1,22 @@
+loop 0e4914e9: 500 days, 54 exceptions (dev 30, test 24); agent on 3 of them
+  2025-03-04 dev -10.19% -> MODEL_MISS / LONGER_CONTEXT
+  2026-02-06 test -25.24% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-10-28 test +15.39% -> MODEL_MISS / LONGER_CONTEXT
+
+recommendation 652df37a (PENDING_APPROVAL), proposed hedge 25 % (rule: 50 %), Mistral cost of the run: 0.0200 $
+
+For 2026-12-07, the timestral model forecasts a median return of -0.297% (-39,559 EUR on the 13.3 M EUR position), with a 5%-95% range of -5.042% to +4.33% (-672,328 EUR to +577,384 EUR). On the final 250-day test, reliability shows 90.4% coverage (24 exceptions total), pinball 0.00454, Kupiec p=0.669. The untrusted French headlines on shareholder support add no signal beyond the price-based model, as timestral_news shows similar pinball but slightly better coverage (92.8%). The hedge rule (50% at this q05) cost 343,571 EUR more than no hedge on the frozen test (45.74 M vs 45.39 M EUR), so we propose stepping down to 25%.
+
+Limits:
+- q05 -5.042% triggers the 50% band (<= -4.736%) but not the 100% band
+- Final test: 24 exceptions over 250 days; coverage 90.4%
+- Untrusted headlines do not alter the timestral forecast
+- Rule cost +343,571 EUR vs no hedge; proposed hedge 25%
+
+Decision-support simulation, not investment advice. Proposal to be approved by a human.
+
+Langfuse loop trace     : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/ec4cddca79281e4f071ec09a135d470a
+Langfuse decision trace : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/8cdb1cb50fa20d26c6a840f7d783127d
+Langfuse session        : riskloop-PF_STLA-b10e5635 (Sessions tab)
+Error report: /Users/zhouqi/hackathon-ahead-of-time/riskloop/reports/error_report_PF_STLA.md
+Approve: python approve.py --rec 652df37a --by <name> --decision approve|reject

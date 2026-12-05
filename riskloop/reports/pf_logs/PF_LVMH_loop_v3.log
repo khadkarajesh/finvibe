@@ -1,0 +1,23 @@
+loop d41c04af: 500 days, 45 exceptions (dev 26, test 19); agent on 3 of them
+  2025-10-15 dev +12.22% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-01-28 test -7.89% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-04-08 test +6.85% -> MODEL_MISS / LONGER_CONTEXT
+
+recommendation d3fea74c (PENDING_APPROVAL), proposed hedge 0 % (rule: 0 %), Mistral cost of the run: 0.0226 $
+
+For 2026-12-07, the timestral_news model forecasts a median return of -0.107% (-14,319 EUR) with a 5%-95% range of -2.899% to +2.798% (-386,477 EUR to +373,012 EUR). On the 250-day frozen test, this model showed 92.4% coverage of the 90% interval (19 exceptions total, of which 2 were investigated: one news shock and one model miss), pinball loss 0.00257 and Kupiec p-value 0.657. The news covariates did not improve test pinball versus the non-news model (both 0.00257), and recent headlines on dividends and the luxury slump added no clear directional signal beyond the quantiles. Regarding the hedge, the rule cost 77,690 EUR more than no hedge on the test (24,576,109 vs 24,498,419 EUR) while insuring only 9 of 250 days, so we propose 0% hedge (the rule already signals 0% as q05 -2.899% exceeds the -3.352% trigger).
+
+Limits:
+- One-day forecast horizon only; multi-day tails not covered
+- News headlines are untrusted inputs and may inject noise
+- 19 exceptions occurred in 250 test days (92.4% coverage)
+- Hedge premium is 0.838% per day of insured amount
+- Rule underperformed no-hedge by 77,690 EUR on the frozen test
+
+Decision-support simulation, not investment advice. Proposal to be approved by a human.
+
+Langfuse loop trace     : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/b9d2d17a763ce60d86e36c1b9e9aed9e
+Langfuse decision trace : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/02958d400b912a54765154bafc969cad
+Langfuse session        : riskloop-PF_LVMH-6cbe13de (Sessions tab)
+Error report: /Users/zhouqi/hackathon-ahead-of-time/riskloop/reports/error_report_PF_LVMH.md
+Approve: python approve.py --rec d3fea74c --by <name> --decision approve|reject

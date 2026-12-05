@@ -4,13 +4,13 @@ The decision is stored in ClickHouse (new row, ReplacingMergeTree keeps the late
 score 'human_decision' (1 = approved, 0 = rejected) on the recommendation's decision trace, in the same session.
 Used by the command line below and by the buttons of app.py.
 
-  python approve.py --rec <rec_id> --by "Prénom" --decision approve|reject [--comment "pourquoi"]
+  python approve.py --rec <rec_id> --by "FirstName" --decision approve|reject [--comment "why"]
 """
 import argparse
 
 from common import ch
 
-COLS = ["run_id", "target_date", "model_used", "q05", "q50", "q95", "hedge_ratio_pct", "rule_ratio_pct", "message",
+COLS = ["asset_id", "run_id", "target_date", "model_used", "q05", "q50", "q95", "hedge_ratio_pct", "rule_ratio_pct", "message",
         "trace_id", "session_id"]
 
 
@@ -19,7 +19,7 @@ def record_decision(rec, by, decision, comment=""):
     if decision not in ("approve", "reject"):
         raise ValueError("decision must be approve or reject")
     if not str(by).strip():
-        raise ValueError("le nom de la personne qui décide est obligatoire")
+        raise ValueError("the name of the person who decides is required")
     c = ch()
     rows = c.query(f"SELECT {', '.join(COLS)} FROM recommendations FINAL WHERE rec_id = {{r:String}}",
                    parameters={"r": rec}).result_rows
@@ -50,6 +50,6 @@ if __name__ == "__main__":
         status, url = record_decision(a.rec, a.by, a.decision, a.comment)
     except ValueError as e:
         raise SystemExit(str(e))
-    print(f"{a.rec} -> {status} par {a.by} (aucune transaction : décision enregistrée seulement)")
-    print(f"Langfuse : score human_decision ajouté à {url}" if url
-          else "Langfuse : recommandation antérieure au lien avec les traces, pas de score envoyé")
+    print(f"{a.rec} -> {status} by {a.by} (no transaction: decision recorded only)")
+    print(f"Langfuse: human_decision score added to {url}" if url
+          else "Langfuse: recommendation older than the trace link, no score sent")

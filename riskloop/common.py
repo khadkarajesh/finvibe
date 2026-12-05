@@ -20,18 +20,18 @@ ASSETS = {
     "CAC40": {
         "name": "CAC 40", "yahoo": "^FCHI", "price_start": "2022-06-01", "n_days": None,
         "context": 512, "expanding": False, "test_days": 250, "hist_window": 250,
-        "news_source": "hackernews", "news_label": "Hacker News (anglais, tech et économie)",
+        "news_source": "hackernews", "news_label": "Hacker News (English, tech and economy)",
         "news_features": ["log_fin", "log_stress", "share_stress", "log_stress_score"],
         "default_model": None, "k_dev": 8, "k_test": 6,
-        "investor": "Claire, 100 000 EUR investis sur un fonds indiciel CAC 40",
+        "investor": "Claire, 100,000 EUR invested in a CAC 40 index fund",
     },
     "LVMH": {
-        "name": "LVMH (MC.PA, valeur du CAC 40)", "yahoo": "MC.PA", "price_start": "2026-06-01", "n_days": 100,
+        "name": "LVMH (MC.PA, CAC 40 stock)", "yahoo": "MC.PA", "price_start": "2026-06-01", "n_days": 100,
         "context": 50, "expanding": True, "test_days": 50, "hist_window": None,
-        "news_source": "googlenews_fr_lvmh", "news_label": "Google News, titres en français sur LVMH",
+        "news_source": "googlenews_fr_lvmh", "news_label": "Google News, French headlines about LVMH",
         "news_features": ["log_n_articles", "tone_mean", "share_negative"],
         "default_model": "timestral_news", "k_dev": 0, "k_test": 8,
-        "investor": "Claire, 100 000 EUR investis en actions LVMH",
+        "investor": "Claire, 100,000 EUR invested in LVMH shares",
     },
 }
 
@@ -40,24 +40,24 @@ ASSETS = {
 # French Google News headlines on the issuer, turned into numbers with mistral-embed.
 PORTFOLIO_TOTAL_EUR = 100_000_000
 PORTFOLIO = {
-    "PF_LVMH": {"name": "LVMH (action)", "yahoo": "MC.PA", "query": "LVMH", "weight": 40 / 3},
-    "PF_STLA": {"name": "Stellantis (action)", "yahoo": "STLAP.PA", "query": "Stellantis", "weight": 40 / 3},
-    "PF_BNP": {"name": "BNP Paribas (action)", "yahoo": "BNP.PA", "query": "BNP Paribas", "weight": 40 / 3},
-    "PF_ALSTOM": {"name": "Obligation Alstom 20 ans (proxy : ETF obligations euro 15-30 ans, IBGL.AS)",
+    "PF_LVMH": {"name": "LVMH (equity)", "yahoo": "MC.PA", "query": "LVMH", "weight": 40 / 3},
+    "PF_STLA": {"name": "Stellantis (equity)", "yahoo": "STLAP.PA", "query": "Stellantis", "weight": 40 / 3},
+    "PF_BNP": {"name": "BNP Paribas (equity)", "yahoo": "BNP.PA", "query": "BNP Paribas", "weight": 40 / 3},
+    "PF_ALSTOM": {"name": "Alstom 20-year bond (proxy: euro government bond 15-30y ETF, IBGL.AS)",
                   "yahoo": "IBGL.AS", "query": "Alstom", "weight": 40},
 }
-MONEY_MARKET = {"name": "Monétaire 3 mois à 3,5 %", "weight": 10, "rate": 0.035}
-HEDGE_BUDGET = {"name": "Budget de couverture", "weight": 10}
+MONEY_MARKET = {"name": "3-month money market at 3.5 %", "weight": 10, "rate": 0.035}
+HEDGE_BUDGET = {"name": "Hedging budget", "weight": 10}
 for _id, _p in PORTFOLIO.items():
     _eur = PORTFOLIO_TOTAL_EUR * _p["weight"] / 100
     ASSETS[_id] = {
         "name": _p["name"], "yahoo": _p["yahoo"], "price_start": "2024-01-01", "n_days": 550,
         "context": 50, "expanding": True, "test_days": 250, "hist_window": None,
         "news_source": f"gnews_fr_{_id.lower()}", "news_query": _p["query"], "news_step_days": 30,
-        "news_label": f"Google News, titres en français sur {_p['query']}",
+        "news_label": f"Google News, French headlines about {_p['query']}",
         "news_features": ["log_n_articles", "tone_mean", "share_negative"],
         "default_model": None, "k_dev": 1, "k_test": 2, "position_eur": _eur,
-        "investor": f"un client avec un portefeuille de 100 M EUR, dont {_eur / 1e6:.1f} M EUR sur {_p['name']}",
+        "investor": f"a client with a 100 M EUR portfolio, of which {_eur / 1e6:.1f} M EUR in {_p['name']}",
     }
 ASSETS["LVMH"]["news_query"] = "LVMH"
 ASSET_ID = os.getenv("RISKLOOP_ASSET", "CAC40").upper()

@@ -1,0 +1,24 @@
+loop f9feaf18: 50 days, 5 exceptions (dev 0, test 5); agent on 5 of them
+  2026-10-15 test +2.25% -> NEWS_SHOCK / NONE
+  2026-11-04 test +3.67% -> MODEL_MISS / SIMPLER_MODEL
+  2026-11-17 test -2.72% -> MODEL_MISS / LONGER_CONTEXT
+  2026-11-20 test -2.54% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-11-26 test +2.57% -> MODEL_MISS / LONGER_CONTEXT
+
+recommendation 9b762129 (PENDING_APPROVAL), proposed hedge 75 % (rule: 100 %), Mistral cost of the run: 0.0194 $
+
+For 2026-12-07, the timestral_news model forecasts a median move of -0.541% (-541 EUR) with a 5%-95% range of -2.963% (-2,963 EUR) to +2.003% (+2,003 EUR). On the 50-day final test its reliability was solid: 90% coverage, pinball 0.0021, Kupiec p=0.737, and 5 exceptions total (2 news shocks, 3 model misses). The fresh headlines (sector quotes, dividend mechanics, China luxury trends) add no strong directional shock for LVMH tomorrow. On hedging: because the 100% rule cost 24,044 EUR more than no hedge over the test, insured 49 of 50 days, and would charge 1,062 EUR (1.062%) tomorrow, I propose stepping down one level to a 75% hedge ratio.
+
+Limits:
+- 5% tail risk exceeds -2,963 EUR; the median is slightly negative.
+- News signals are noisy and may miss intraday shocks.
+- Backtest covers only 50 days; past calibration may not persist.
+- A daily hedge premium of ~1.06% compounds quickly if held for weeks.
+
+Decision-support simulation, not investment advice. Proposal to be approved by a human.
+
+Langfuse loop trace     : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/4329a9e9231790b16b06ee57b13fe4aa
+Langfuse decision trace : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/0055360a78aa129e5f29126c91474345
+Langfuse session        : riskloop-LVMH-b7422c00 (Sessions tab)
+Error report: /Users/zhouqi/hackathon-ahead-of-time/riskloop/reports/error_report_LVMH.md
+Approve: python approve.py --rec 9b762129 --by <name> --decision approve|reject

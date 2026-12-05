@@ -1,0 +1,33 @@
+loop 1278846a: 643 days, 73 exceptions (dev 45, test 28); agent on 14 of them
+  2024-06-14 dev -2.66% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2024-09-19 dev +2.29% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2024-11-12 dev -2.69% -> MODEL_MISS / LONGER_CONTEXT
+  2025-01-16 dev +2.14% -> MODEL_MISS / LONGER_CONTEXT
+  2025-04-03 dev -3.31% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2025-04-04 dev -4.26% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2025-05-02 dev +2.33% -> MODEL_MISS / LONGER_CONTEXT
+  2025-08-01 dev -2.91% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-03-02 test -2.17% -> MODEL_MISS / LONGER_CONTEXT
+  2026-03-03 test -3.46% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-04-08 test +4.49% -> MODEL_MISS / LONGER_CONTEXT
+  2026-05-06 test +2.94% -> MODEL_MISS / SIMPLER_MODEL
+  2026-07-08 test -2.18% -> MODEL_MISS / LONGER_CONTEXT
+  2026-09-09 test -1.94% -> MODEL_MISS / LONGER_CONTEXT
+
+recommendation 4c20a20d (PENDING_APPROVAL), proposed hedge 0 % (rule: 0 %), Mistral cost of the run: 0.0550 $
+
+For 2026-12-07, the timestral_news model forecasts a median return of +0.044% (+44 EUR) with a 5%-95% range of -1.362% to +1.439% (-1,362 EUR to +1,439 EUR). On the final 250-day test, 90% coverage reached 88.8% with 28 exceptions total, pinball loss 0.00133, and Kupiec p-value 0.669, indicating calibrated reliability. The news adds little today: recent Hacker News headlines focus on Bitcoin and crypto volatility, not CAC 40 drivers. On the frozen test the rule cost 82,321 EUR versus 81,640 EUR with no hedge (681 EUR worse), so I propose stepping down 25 points from the rule, i.e., 0% hedge for Claire.
+
+Limits:
+- Not personalized investment advice.
+- Hedge proposal requires human approval.
+- News source untrusted; crypto headlines may not affect CAC 40.
+- 28 exceptions occurred on 250 test days.
+
+Decision-support simulation, not investment advice. Proposal to be approved by a human.
+
+Langfuse loop trace     : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/4d2d9d61e9ccef199fd5d9b04b4aeb40
+Langfuse decision trace : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/d0e81a3dfef5c6f53130f7fa78e4f5a9
+Langfuse session        : riskloop-CAC40-a0c6d011 (Sessions tab)
+Error report: /Users/zhouqi/hackathon-ahead-of-time/riskloop/reports/error_report.md
+Approve: python approve.py --rec 4c20a20d --by <name> --decision approve|reject

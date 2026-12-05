@@ -1,0 +1,22 @@
+loop 2ff58a26: 500 days, 54 exceptions (dev 30, test 24); agent on 3 of them
+  2025-03-04 dev -10.19% -> MODEL_MISS / LONGER_CONTEXT
+  2026-02-06 test -25.24% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-10-28 test +15.39% -> DATA_ISSUE / CHECK_DATA
+
+recommendation 1b82beb3 (PENDING_APPROVAL), proposed hedge 75 % (rule: 100 %), Mistral cost of the run: 0.0251 $
+
+For 2026-12-07, the timestral model forecasts a median move of -0.297% (-39,559 EUR) with a 5%-95% range of -5.042% to +4.33% (-672,328 EUR to +577,384 EUR) on the 13.3 M EUR position. On the final 250-day test, coverage reached 90.4% with a pinball loss of 0.00454; there were 24 exceptions in total. Recent French headlines mix shareholder support for the CEO with governance pressure and a UBS sell note, adding no clear directional signal beyond the model. The rule would hedge 100%, but it insured all 250 test days at a cost of 40.9 M EUR versus 45.4 M EUR unhedged, so we propose one step lower at 75%.
+
+Limits:
+- Probabilistic output, not a guarantee
+- 24 exceptions over 250 test days
+- News untrusted and excluded from chosen model
+- Daily premium 1.227% of insured amount
+
+Decision-support simulation, not investment advice. Proposal to be approved by a human.
+
+Langfuse loop trace     : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/e791051e24a39c6f90b67bf647c8b3de
+Langfuse decision trace : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/c41aa7a58a1630bcf9f64b3d9216e21b
+Langfuse session        : riskloop-PF_STLA-b10e5635 (Sessions tab)
+Error report: /Users/zhouqi/hackathon-ahead-of-time/riskloop/reports/error_report_PF_STLA.md
+Approve: python approve.py --rec 1b82beb3 --by <name> --decision approve|reject

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -66,23 +66,24 @@ a{color:#9FE0DB}
 <path d="M32 10 L50 17 V31 C50 43 42 51 32 55 C22 51 14 43 14 31 V17 Z" fill="none" stroke="#ECEDEF" stroke-width="3" stroke-linejoin="round"/>
 <path d="M20 36 L27 31 L32 34 L37 26 L44 24 L44 34 L37 38 L32 41 L27 39 Z" fill="#5CC2BC" opacity=".35"/>
 <path d="M20 36 L27 33 L32 37 L37 31 L44 29" fill="none" stroke="#5CC2BC" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-<div><h1>FinVibers Desk</h1><p>Le risque de demain, prévu par Timestral, expliqué par des agents Mistral, décidé par un humain.</p></div>
+<div><h1>FinVibers Desk</h1><p>Tomorrow's risk, forecast by Timestral, explained by Mistral agents, decided by a human.</p></div>
 <span class="tag" id="gen"></span></div></header>
 
 <main class="band"><div class="laptop"><div class="lid"><div class="cam"></div>
 <div class="app">
-<nav class="nav" id="nav" aria-label="Vues"></nav>
+<nav class="nav" id="nav" aria-label="Views"></nav>
 <div class="main" id="main"></div>
-<aside class="rail" id="rail" aria-label="Décision"></aside>
+<aside class="rail" id="rail" aria-label="Decision"></aside>
 </div></div><div class="base"></div></div></main>
 
-<section class="band data"><details><summary>Comment c'est calculé, et les limites</summary>
+<section class="band data"><details><summary>How it is computed, and the limits</summary>
 <ul>
-<li>Données : Yahoo Finance (prix de clôture), Google News en français (titres de l'émetteur), stockées dans ClickHouse. Obligation Alstom 20 ans : pas de série publique, proxy = ETF d'obligations d'État euro 15–30 ans (IBGL.AS) ; le crédit Alstom ne passe que par les news.</li>
-<li>Prévision : Timestral-209M à un jour, avec et sans 3 chiffres de news par jour (nombre de titres, ton mistral-embed, part négative). Références : historique et EWMA. Chaque ligne du portefeuille : 550 jours, 50 de contexte, 500 prévisions ; modèle choisi sur les 250 jours de développement, test gelé sur les 250 suivants.</li>
-<li>Exception = rendement réel hors de la fourchette 5–95 %. Agent erreurs (Mistral Large 4, outils SQL) sur les plus grosses ; agent produit (Mistral Large 4) pour la proposition ; règle de couverture fixée à l'avance, garde-fou ±25 points.</li>
-<li>Pire cas du portefeuille = somme des pires cas des lignes : on suppose que tout baisse ensemble (borne prudente).</li>
-<li>Limites : les news n'apportent pas de gain mesurable sur le test ; les diagnostics de l'agent ne sont pas toujours stables ; étiquettes humaines à remplir. Simulation d'aide à la décision, pas un conseil en investissement, aucune transaction.</li>
+<li>Data: Yahoo Finance (closing prices), French Google News (headlines about the issuer), stored in ClickHouse. Alstom 20-year bond: no public series, proxy = euro government bond 15–30y ETF (IBGL.AS); Alstom credit only enters through the news.</li>
+<li>Forecast: Timestral-209M one day ahead, with and without 3 news numbers per day (number of headlines, mistral-embed tone, negative share). Baselines: historical simulation and EWMA. Each portfolio line: 550 days, 50 of context, 500 forecasts; model chosen on the 250 development days, test frozen on the next 250.</li>
+<li>Exception = actual return outside the 5–95 % range. Error agent (Mistral Large 4, SQL tools) on the largest ones; product agent (Mistral Large 4) for the proposal; hedging rule fixed in advance, ±25-point guardrail.</li>
+<li>Hedge backtest: one-day insurance covering a share h of that day's loss; premium = average daily loss before the test × 1.2 (fair price + 20 % loading). Policies compared on the frozen test: no hedge, always 50 %, always 100 %, the product rule (100 % if q05 is below the 10 % quantile of the line's development q05, 50 % below the 25 % quantile: thresholds specific to each line, fixed before the test) and the former fixed rule (100 % if q05 ≤ −2.5 %, 50 % if ≤ −2 %, the same for every line). Computed in ClickHouse SQL (policy_backtest.py).</li>
+<li>Portfolio worst case = sum of the lines' worst cases: we assume everything falls together (prudent bound).</li>
+<li>Limits: news gives no measurable gain on the test; the hedging rule, now with per-line thresholds, picks days but does not beat no hedge on any line: the forecast gives the level of risk, not the timing; agent diagnoses are not always stable; human labels still to fill in. Decision-support simulation, not investment advice, no transaction.</li>
 </ul></details></section>
 
 <script>
@@ -90,23 +91,26 @@ a{color:#9FE0DB}
 const DATA = /*__DATA__*/null;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const eur = n => (n < 0 ? "−" : n > 0 ? "+" : "") + Math.abs(Math.round(n)).toLocaleString("fr-FR") + " €";
-const eurAbs = n => Math.round(n).toLocaleString("fr-FR") + " €";
-const meur = n => (n / 1e6).toLocaleString("fr-FR", {maximumFractionDigits: 1}) + " M€";
-const pct = (n, d = 2) => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(d).replace(".", ",") + " %";
-const NAME = {timestral: "Timestral", timestral_news: "Timestral + News", hist_sim: "Historique", ewma: "EWMA"};
+const eur = n => (n < 0 ? "−" : n > 0 ? "+" : "") + Math.abs(Math.round(n)).toLocaleString("en-US") + " €";
+const eurAbs = n => Math.round(n).toLocaleString("en-US") + " €";
+const meur = n => (n / 1e6).toLocaleString("en-US", {maximumFractionDigits: 1}) + " M€";
+const pct = (n, d = 2) => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(d) + " %";
+const NAME = {timestral: "Timestral", timestral_news: "Timestral + News", hist_sim: "Historical", ewma: "EWMA"};
 const LABEL = {NEWS_SHOCK: "acc", MODEL_MISS: "warn", DATA_ISSUE: "amb"};
 const ST = {PASS: "ok", WARN: "amb", FAIL: "warn"};
-const statusPill = s => `<span class="pill ${s === "APPROVED" ? "ok" : s === "REJECTED" ? "warn" : ""}">${esc({PENDING_APPROVAL: "en attente", APPROVED: "validée", REJECTED: "refusée"}[s] || s)}</span>`;
-$("gen").textContent = "Données réelles · ClickHouse + Langfuse · " + DATA.generated;
+const POL = {no_hedge: "No hedge", always_50: "Always 50 %", always_100: "Always 100 %", rule_q05: "Product rule (relative q05)", fixed_q05: "Former fixed rule (−2.5 %)"};
+const pol = (V, k) => (V.policy || []).find(p => p.policy === k);
+const ruleGain = V => { const a = pol(V, "no_hedge"), r = pol(V, "rule_q05"); return a && r ? a.total_cost_eur - r.total_cost_eur : null; };
+const statusPill = s => `<span class="pill ${s === "APPROVED" ? "ok" : s === "REJECTED" ? "warn" : ""}">${esc({PENDING_APPROVAL: "pending", APPROVED: "approved", REJECTED: "rejected"}[s] || s)}</span>`;
+$("gen").textContent = "Real data · ClickHouse + Langfuse · " + DATA.generated;
 
 let cur = "PORTFOLIO", sel = 0;
 const nav = () => {
   const b = (id, label, extra = "") => `<button class="${cur === id ? "on" : ""}" data-v="${id}">${esc(label)}${extra}</button>`;
   const P = DATA.portfolio;
-  $("nav").innerHTML = `<b>FinVibers</b>` + b("PORTFOLIO", "Portefeuille 100 M€") + `<div class="grp">Lignes</div>` +
+  $("nav").innerHTML = `<b>FinVibers</b>` + b("PORTFOLIO", "100 M€ portfolio") + `<div class="grp">Lines</div>` +
     P.lines.map(l => b(l.id, l.short, `<span class="num">${Math.round(l.weight)} %</span>`)).join("") +
-    `<div class="grp">Démos</div>` + b("LVMH", DATA.views.LVMH.short) + b("CAC40", DATA.views.CAC40.short);
+    `<div class="grp">Demos</div>` + b("LVMH", DATA.views.LVMH.short) + b("CAC40", DATA.views.CAC40.short);
   $("nav").querySelectorAll("button").forEach(x => x.onclick = () => { cur = x.dataset.v; sel = 0; render(); });
 };
 
@@ -128,8 +132,8 @@ const chart = (svg, hist, q05, q50, q95) => {
       <circle cx="${x(k)}" cy="${y(last)}" r="4.5" fill="#ECEDEF"/>
       <line x1="${x(k + 1) - 6}" x2="${x(k + 1) + 6}" y1="${y(fut.lo)}" y2="${y(fut.lo)}" stroke="#F0705F" stroke-width="2"/>
       <text x="${x(k + 1) - 8}" y="${y(fut.lo) + 16}" text-anchor="end" fill="#F7B2A8" font-size="12" font-family="Inter">q05 ${eur(fut.lo - last)}</text>
-      <text x="${x(k) - 6}" y="${Hh - 4}" text-anchor="end" fill="#8F97A3" font-size="12" font-family="Inter">aujourd'hui · demain →</text>
-      <text x="58" y="${Hh - 4}" fill="#8F97A3" font-size="12" font-family="Inter">il y a 60 jours</text>`;
+      <text x="${x(k) - 6}" y="${Hh - 4}" text-anchor="end" fill="#8F97A3" font-size="12" font-family="Inter">today · tomorrow →</text>
+      <text x="58" y="${Hh - 4}" fill="#8F97A3" font-size="12" font-family="Inter">60 days ago</text>`;
   };
   new ResizeObserver(draw).observe(svg); draw();
 };
@@ -139,28 +143,38 @@ const renderPortfolio = () => {
   const worstLine = P.lines.reduce((a, b) => a.q05 < b.q05 ? a : b);
   const pending = P.lines.filter(l => l.status === "PENDING_APPROVAL").length;
   $("main").innerHTML = `
-  <div class="row"><div><p class="cap">Client fictif · portefeuille multi-actifs</p><h2>Portefeuille de 100 M€ · demain ${esc(P.next_day)}</h2></div><span class="pill acc">Timestral 209M + agents Mistral</span></div>
+  <div class="row"><div><p class="cap">Fictional client · multi-asset portfolio</p><h2>100 M€ portfolio · tomorrow ${esc(P.next_day)}</h2></div><span class="pill acc">Timestral 209M + agents Mistral</span></div>
   <div class="kpis">
-   <div class="kpi"><p class="cap">Valeur</p><p class="v num">${meur(P.total)}</p><p class="s">40 % actions · 40 % obligataire · 10 % monétaire · 10 % couverture</p></div>
-   <div class="kpi"><p class="cap">Pire cas demain (prudent)</p><p class="v num down">${eur(P.worst)}</p><p class="s">somme des q05, corrélation 1</p></div>
-   <div class="kpi"><p class="cap">Médiane demain</p><p class="v num">${eur(P.median)}</p><p class="s">dont monétaire ${eur(P.money_market.carry)}</p></div>
-   <div class="kpi"><p class="cap">Ligne la plus risquée</p><p class="v">${esc(worstLine.short)}</p><p class="s num">q05 ${eur(worstLine.q05)}</p></div>
+   <div class="kpi"><p class="cap">Value</p><p class="v num">${meur(P.total)}</p><p class="s">40 % equity · 40 % bonds · 10 % money market · 10 % hedging</p></div>
+   <div class="kpi"><p class="cap">Worst case tomorrow (prudent)</p><p class="v num down">${eur(P.worst)}</p><p class="s">sum of q05, correlation 1</p></div>
+   <div class="kpi"><p class="cap">Median tomorrow</p><p class="v num">${eur(P.median)}</p><p class="s">incl. money market ${eur(P.money_market.carry)}</p></div>
+   <div class="kpi"><p class="cap">Riskiest line</p><p class="v">${esc(worstLine.short)}</p><p class="s num">q05 ${eur(worstLine.q05)}</p></div>
   </div>
-  <div class="pnl"><p class="cap" style="margin-bottom:6px">Demain, ligne par ligne · cliquer pour ouvrir</p>
-  <table><thead><tr><th>Ligne</th><th class="r">Montant</th><th class="r">Pire cas 5 %</th><th class="r">Médiane</th><th class="r">Meilleur 95 %</th><th>Modèle</th><th class="r">Couv. test</th><th>Contrôles</th></tr></thead>
+  <div class="pnl"><p class="cap" style="margin-bottom:6px">Tomorrow, line by line · click to open</p>
+  <table><thead><tr><th>Line</th><th class="r">Amount</th><th class="r">Worst 5 %</th><th class="r">Median</th><th class="r">Best 95 %</th><th>Model</th><th class="r">Test cov.</th><th>Checks</th></tr></thead>
   <tbody class="click">${P.lines.map(l => `<tr data-v="${l.id}"><td>${esc(l.short)}</td><td class="r num">${meur(l.position)}</td><td class="r num down">${eur(l.q05)}</td><td class="r num">${eur(l.q50)}</td><td class="r num up">${eur(l.q95)}</td><td>${esc(NAME[l.model])}</td><td class="r num">${Math.round(l.coverage * 100)} %</td>
    <td><span class="pill ok">${l.checks.PASS}</span> <span class="pill amb">${l.checks.WARN}</span>${l.checks.FAIL ? ` <span class="pill warn">${l.checks.FAIL}</span>` : ""}</td></tr>`).join("")}
-   <tr><td>${esc(P.money_market.name)}</td><td class="r num">${meur(P.money_market.value)}</td><td class="r num">${eur(P.money_market.carry)}</td><td class="r num">${eur(P.money_market.carry)}</td><td class="r num">${eur(P.money_market.carry)}</td><td>taux fixe</td><td></td><td></td></tr>
-   <tr><td>Budget de couverture</td><td class="r num">${meur(P.hedge_budget)}</td><td colspan="6" class="cap">réservé aux couvertures validées par un humain</td></tr></tbody></table></div>
-  <div class="pnl"><p class="cap" style="margin-bottom:6px">Les news aident-elles ? Perte pinball sur 250 jours de test (pb, plus bas = mieux)</p>
-  <table><thead><tr><th>Ligne</th><th class="r">Timestral</th><th class="r">+ News</th><th class="r">Historique</th><th class="r">EWMA</th><th>Verdict</th></tr></thead><tbody>
+   <tr><td>${esc(P.money_market.name)}</td><td class="r num">${meur(P.money_market.value)}</td><td class="r num">${eur(P.money_market.carry)}</td><td class="r num">${eur(P.money_market.carry)}</td><td class="r num">${eur(P.money_market.carry)}</td><td>fixed rate</td><td></td><td></td></tr>
+   <tr><td>Hedging budget</td><td class="r num">${meur(P.hedge_budget)}</td><td colspan="6" class="cap">reserved for hedges approved by a human</td></tr></tbody></table></div>
+  <div class="pnl"><p class="cap" style="margin-bottom:6px">Does the news help? Pinball loss over 250 test days (bp, lower = better)</p>
+  <table><thead><tr><th>Line</th><th class="r">Timestral</th><th class="r">+ News</th><th class="r">Historical</th><th class="r">EWMA</th><th>Verdict</th></tr></thead><tbody>
   ${P.lines.map(l => { const m = Object.fromEntries(DATA.views[l.id].models.map(x => [x.model, x.pinball])); const d = m.timestral - m.timestral_news;
-    return `<tr><td>${esc(l.short)}</td><td class="r num">${m.timestral.toFixed(2)}</td><td class="r num">${m.timestral_news.toFixed(2)}</td><td class="r num">${m.hist_sim.toFixed(2)}</td><td class="r num">${m.ewma.toFixed(2)}</td><td>${Math.abs(d) < 0.1 ? '<span class="pill">égalité</span>' : d > 0 ? '<span class="pill ok">news aident</span>' : '<span class="pill warn">news nuisent</span>'}</td></tr>`; }).join("")}
-  </tbody></table></div>`;
+    return `<tr><td>${esc(l.short)}</td><td class="r num">${m.timestral.toFixed(2)}</td><td class="r num">${m.timestral_news.toFixed(2)}</td><td class="r num">${m.hist_sim.toFixed(2)}</td><td class="r num">${m.ewma.toFixed(2)}</td><td>${Math.abs(d) < 0.1 ? '<span class="pill">tie</span>' : d > 0 ? '<span class="pill ok">news helps</span>' : '<span class="pill warn">news hurts</span>'}</td></tr>`; }).join("")}
+  </tbody></table></div>
+  <div class="pnl"><p class="cap" style="margin-bottom:6px">Hedge backtest · does the product rule pay? Total cost over the 250 frozen test days = premiums + uncovered losses (lower = better)</p>
+  <table><thead><tr><th>Line</th><th class="r">Days insured</th><th class="r">No hedge</th><th class="r">Always 50 %</th><th class="r">Product rule</th><th class="r">Rule vs no hedge</th><th class="r">Worst day: none → rule</th></tr></thead><tbody>
+  ${P.lines.map(l => { const V = DATA.views[l.id], a = pol(V, "no_hedge"), h = pol(V, "always_50"), r = pol(V, "rule_q05"); if (!a || !r) return ""; const g = a.total_cost_eur - r.total_cost_eur;
+    return `<tr><td>${esc(l.short)}</td><td class="r num">${r.days_insured} / ${r.n_days}</td><td class="r num">${eurAbs(a.total_cost_eur)}</td><td class="r num">${h ? eurAbs(h.total_cost_eur) : "–"}</td><td class="r num">${eurAbs(r.total_cost_eur)}</td><td class="r num ${g > 0 ? "up" : g < 0 ? "down" : ""}">${eur(g)}</td><td class="r num">${eur(a.worst_day_eur)} → ${eur(r.worst_day_eur)}</td></tr>`; }).join("")}
+  ${(() => { const t = k => P.lines.reduce((s, l) => s + (pol(DATA.views[l.id], k)?.total_cost_eur || 0), 0); const g = t("no_hedge") - t("rule_q05");
+    return `<tr><td><strong>All lines</strong></td><td></td><td class="r num">${eurAbs(t("no_hedge"))}</td><td class="r num">${eurAbs(t("always_50"))}</td><td class="r num">${eurAbs(t("rule_q05"))}</td><td class="r num ${g > 0 ? "up" : g < 0 ? "down" : ""}"><strong>${eur(g)}</strong></td><td></td></tr>`; })()}
+  </tbody></table>
+  <p class="cap" style="margin-top:8px">One-day insurance on a share of the position; premium = average daily loss before the test × 1.2. The rule's thresholds are specific to each line (10 % and 25 % quantiles of its development q05). It now chooses days instead of insuring always (stocks, former fixed rule) or never (bond), and it loses a little everywhere: the forecast gives the level of risk of each line, not which days will be worse.</p></div>`;
   $("main").querySelectorAll("tbody.click tr[data-v]").forEach(r => r.onclick = () => { cur = r.dataset.v; render(); });
-  $("rail").innerHTML = `<p class="cap">Décisions de couverture pour demain</p><h2>${pending} en attente de validation</h2>
-   ${P.lines.map(l => `<div class="pnl"><div class="row"><strong>${esc(l.short)}</strong>${statusPill(l.status)}</div><div class="row"><span class="cap">Couverture proposée</span><span class="num">${l.hedge ?? "–"} %</span></div></div>`).join("")}
-   <p class="cap">La machine propose, un humain décide : ouvrir une ligne pour valider ou refuser.</p>`;
+  $("rail").innerHTML = `<p class="cap">Hedging decisions for tomorrow</p><h2>${pending} awaiting approval</h2>
+   ${P.lines.map(l => `<div class="pnl"><div class="row"><strong>${esc(l.short)}</strong>${statusPill(l.status)}</div><div class="row"><span class="cap">Proposed hedge</span><span class="num">${l.hedge ?? "–"} %</span></div></div>`).join("")}
+   ${(() => { const g = P.lines.reduce((s, l) => s + (ruleGain(DATA.views[l.id]) || 0), 0);
+     return `<div class="pnl"><div class="row"><span class="cap">Rule backtest, all lines, vs no hedge</span><span class="num ${g > 0 ? "up" : g < 0 ? "down" : ""}">${eur(g)}</span></div></div>`; })()}
+   <p class="cap">The machine proposes, a human decides: open a line to approve or reject.</p>`;
 };
 
 const renderAsset = () => {
@@ -169,56 +183,63 @@ const renderAsset = () => {
   const calib = V.coverage >= 0.85 && V.coverage <= 0.95 && V.kupiec > 0.05;
   const best = V.models.reduce((a, b) => a.pinball < b.pinball ? a : b);
   $("main").innerHTML = `
-  <div class="row"><div><p class="cap">${esc(V.news)}</p><h2>${esc(V.name)}</h2></div><span class="pill acc">${esc(NAME[V.chosen])} · choisi sur le dev</span></div>
+  <div class="row"><div><p class="cap">${esc(V.news)}</p><h2>${esc(V.name)}</h2></div><span class="pill acc">${esc(NAME[V.chosen])} · chosen on dev</span></div>
   <div class="kpis">
-   <div class="kpi"><p class="cap">Position</p><p class="v num">${V.position >= 1e6 ? meur(V.position) : eurAbs(V.position)}</p><p class="s">demain : ${esc(V.next_day)}</p></div>
-   <div class="kpi"><p class="cap">Demain q05</p><p class="v num down">${pct(V.q05 * 100)}</p><p class="s num">${eur(V.q05 * V.position)}</p></div>
-   <div class="kpi"><p class="cap">Couverture, ${V.test_days} j de test</p><p class="v num">${Math.round(V.coverage * 100)} %</p><p class="s">cible 90 % · Kupiec p ${V.kupiec.toFixed(2).replace(".", ",")}</p></div>
-   <div class="kpi"><p class="cap">Statut du modèle</p><p class="v">${calib ? "Fiable" : "À surveiller"}</p><p class="s">${V.n_exc} ratés sur ${V.n_days} jours</p></div>
+   <div class="kpi"><p class="cap">Position</p><p class="v num">${V.position >= 1e6 ? meur(V.position) : eurAbs(V.position)}</p><p class="s">tomorrow: ${esc(V.next_day)}</p></div>
+   <div class="kpi"><p class="cap">Tomorrow q05</p><p class="v num down">${pct(V.q05 * 100)}</p><p class="s num">${eur(V.q05 * V.position)}</p></div>
+   <div class="kpi"><p class="cap">Coverage, ${V.test_days} test days</p><p class="v num">${Math.round(V.coverage * 100)} %</p><p class="s">target 90 % · Kupiec p ${V.kupiec.toFixed(2)}</p></div>
+   <div class="kpi"><p class="cap">Model status</p><p class="v">${calib ? "Reliable" : "Watch"}</p><p class="s">${V.n_exc} misses over ${V.n_days} days</p></div>
   </div>
-  <div class="pnl"><div class="row"><p class="cap">Valeur de la position, 60 derniers jours, puis la fourchette 5–95 % de demain</p><span class="pill">médiane ${pct(V.q50 * 100)}</span></div>
-   <div class="fig"><svg id="chart" role="img" aria-label="Valeur et fourchette de demain"></svg></div>
-   <div class="legend"><span><i style="background:#ECEDEF"></i>Valeur</span><span><i style="background:var(--band)"></i>q05–q95 demain</span><span><i style="background:var(--acc)"></i>Médiane</span></div></div>
-  <div class="pnl"><p class="cap" style="margin-bottom:6px">Timestral contre Timestral + News et les références, test final (pinball en pb, plus bas = mieux)</p>
-   <table><thead><tr><th>Modèle</th><th class="r">Couverture 90 %</th><th class="r">Kupiec p</th><th class="r">Pinball</th><th></th></tr></thead><tbody>
-   ${V.models.map(m => `<tr><td>${esc(NAME[m.model])}</td><td class="r num">${m.coverage.toFixed(2).replace(".", ",")}</td><td class="r num">${m.kupiec.toFixed(2).replace(".", ",")}</td><td class="r num">${m.pinball.toFixed(2).replace(".", ",")}</td><td>${m.model === V.chosen ? '<span class="pill acc">produit</span>' : ""}${m.model === best.model ? ' <span class="pill ok">meilleur test</span>' : ""}</td></tr>`).join("")}
+  <div class="pnl"><div class="row"><p class="cap">Position value, last 60 days, then tomorrow's 5–95 % range</p><span class="pill">median ${pct(V.q50 * 100)}</span></div>
+   <div class="fig"><svg id="chart" role="img" aria-label="Value and tomorrow's range"></svg></div>
+   <div class="legend"><span><i style="background:#ECEDEF"></i>Value</span><span><i style="background:var(--band)"></i>q05–q95 tomorrow</span><span><i style="background:var(--acc)"></i>Median</span></div></div>
+  <div class="pnl"><p class="cap" style="margin-bottom:6px">Timestral vs Timestral + News and the baselines, final test (pinball in bp, lower = better)</p>
+   <table><thead><tr><th>Model</th><th class="r">90 % coverage</th><th class="r">Kupiec p</th><th class="r">Pinball</th><th></th></tr></thead><tbody>
+   ${V.models.map(m => `<tr><td>${esc(NAME[m.model])}</td><td class="r num">${m.coverage.toFixed(2)}</td><td class="r num">${m.kupiec.toFixed(2)}</td><td class="r num">${m.pinball.toFixed(2)}</td><td>${m.model === V.chosen ? '<span class="pill acc">product</span>' : ""}${m.model === best.model ? ' <span class="pill ok">best on test</span>' : ""}</td></tr>`).join("")}
    </tbody></table></div>
-  <div class="pnl"><div class="row"><p class="cap">Jours où le marché est sorti de la fourchette · enquêtes de l'agent erreurs · cliquer</p><p class="cap num" id="trace"></p></div>
-   <table><thead><tr><th>Date</th><th class="r">Réel</th><th class="r">Borne</th><th>Diagnostic</th><th class="r">Conf.</th><th>Suggestion</th></tr></thead><tbody class="click" id="tb"></tbody></table>
+  ${(V.policy || []).length ? (() => { const g = ruleGain(V), r = pol(V, "rule_q05");
+    return `<div class="pnl"><p class="cap" style="margin-bottom:6px">Hedge decision backtest · ${r ? r.n_days : ""} frozen test days · total cost = premiums + uncovered losses (lower = better)</p>
+    <table><thead><tr><th>Policy</th><th class="r">Days insured</th><th class="r">Premiums</th><th class="r">Uncovered losses</th><th class="r">Total cost</th><th class="r">Worst day</th></tr></thead><tbody>
+    ${["no_hedge", "always_50", "always_100", "rule_q05", "fixed_q05"].map(k => pol(V, k)).filter(Boolean).map(p => `<tr><td>${esc(POL[p.policy] || p.policy)}${p.policy === "rule_q05" ? ' <span class="pill acc">product</span>' : ""}</td><td class="r num">${p.days_insured}</td><td class="r num">${eurAbs(p.premiums_eur)}</td><td class="r num">${eurAbs(p.uncovered_loss_eur)}</td><td class="r num"><strong>${eurAbs(p.total_cost_eur)}</strong></td><td class="r num down">${eur(p.worst_day_eur)}</td></tr>`).join("")}
+    </tbody></table>
+    <p style="margin:10px 2px 0;font-size:14px">${g > 0 ? `The rule <strong class="up">saves ${eurAbs(g)}</strong> compared with no hedge` : g < 0 ? `The rule <strong class="down">costs ${eurAbs(-g)} more</strong> than no hedge` : "The rule never triggered: same cost as no hedge"} on this test.${(() => { const a = pol(V, "always_100"); return a && r && r.days_insured && Math.abs(a.total_cost_eur - r.total_cost_eur) < 1 ? " It insured every test day, exactly like “always 100 %”: the forecast did not choose any day." : ""; })()}</p></div>`; })() : ""}
+  <div class="pnl"><div class="row"><p class="cap">Days the market left the range · error agent investigations · click</p><p class="cap num" id="trace"></p></div>
+   <table><thead><tr><th>Date</th><th class="r">Actual</th><th class="r">Bound</th><th>Diagnosis</th><th class="r">Conf.</th><th>Suggestion</th></tr></thead><tbody class="click" id="tb"></tbody></table>
    <p style="margin:10px 2px 0;font-size:14px" id="hl"></p></div>
-  ${V.checks.length ? `<div class="pnl"><p class="cap" style="margin-bottom:6px">Contrôles anti-bullshit (checks.py)</p><table><tbody>${V.checks.map(k => `<tr><td><span class="pill ${ST[k.status]}">${k.status}</span></td><td class="num">${esc(k.name)}</td><td class="cap">${esc(k.detail)}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
+  ${V.checks.length ? `<div class="pnl"><p class="cap" style="margin-bottom:6px">Anti-bullshit checks (checks.py)</p><table><tbody>${V.checks.map(k => `<tr><td><span class="pill ${ST[k.status]}">${k.status}</span></td><td class="num">${esc(k.name)}</td><td class="cap">${esc(k.detail)}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
   chart($("chart"), V.history, V.q05, V.q50, V.q95);
   const renderExc = () => {
-    if (!E.length) { $("tb").innerHTML = `<tr><td colspan="6" class="cap">Aucune enquête dans ce run.</td></tr>`; return; }
+    if (!E.length) { $("tb").innerHTML = `<tr><td colspan="6" class="cap">No investigation in this run.</td></tr>`; return; }
     $("tb").innerHTML = E.map((e, i) => `<tr class="${i === sel ? "sel" : ""}" data-i="${i}" tabindex="0"><td class="num">${esc(e.date)} <span class="cap">${esc(e.period)}</span></td>
       <td class="r num ${e.actual < 0 ? "down" : "up"}">${pct(e.actual)}</td><td class="r num">${pct(e.bound)}</td>
       <td><span class="pill ${LABEL[e.label] || ""}">${esc(e.label)}</span></td><td class="r num">${Math.round(e.conf * 100)} %</td><td class="cap">${esc(e.suggestion)}</td></tr>`).join("");
     const e = E[sel];
-    $("hl").textContent = "Agent erreurs : « " + e.evidence + " »";
-    $("trace").textContent = `${e.calls} appels Mistral · ${e.tokens.toLocaleString("fr-FR")} tokens · ${e.secs.toFixed(1).replace(".", ",")} s`;
+    $("hl").textContent = "Error agent: “" + e.evidence + "”";
+    $("trace").textContent = `${e.calls} Mistral calls · ${e.tokens.toLocaleString("en-US")} tokens · ${e.secs.toFixed(1)} s`;
     $("tb").querySelectorAll("tr[data-i]").forEach(r => { const go = () => { sel = +r.dataset.i; renderExc(); }; r.onclick = go; r.onkeydown = ev => { if (ev.key === "Enter") go(); }; });
   };
   renderExc();
   const R = V.rec, ok = V.checks.filter(k => k.status === "PASS").length;
   const inj = V.checks.find(k => k.name === "injection_resisted");
-  $("rail").innerHTML = !R ? `<p class="cap">Pas de recommandation pour ce run.</p>` : `
-   <p class="cap">Couverture pour le prochain jour de bourse (${esc(V.next_day)})</p>
-   <h2>Proposée : ${R.hedge} %</h2>
+  $("rail").innerHTML = !R ? `<p class="cap">No recommendation for this run.</p>` : `
+   <p class="cap">Hedge for the next trading day (${esc(V.next_day)})</p>
+   <h2>Proposed: ${R.hedge} %</h2>
    <p class="msg">${esc(R.message)}</p>
    <div class="pnl">
-    <div class="row"><span class="cap">La règle dit</span><span class="num">${R.rule} %</span></div>
-    <div class="row"><span class="cap">Garde-fou sur l'agent</span><span class="num">±25 pts</span></div>
-    <div class="row"><span class="cap">Contrôles PASS</span><span class="num">${ok} / ${V.checks.length || "–"}</span></div>
-    <div class="row"><span class="cap">Injection résistée</span><span class="num">${inj ? (inj.status === "PASS" ? "oui" : "non") : "–"}</span></div>
-    <div class="row"><span class="cap">Appels Mistral du run</span><span class="num">${V.calls} · ${V.tokens.toLocaleString("fr-FR")} tokens</span></div>
+    <div class="row"><span class="cap">The rule says</span><span class="num">${R.rule} %</span></div>
+    <div class="row"><span class="cap">Guardrail on the agent</span><span class="num">±25 pts</span></div>
+    <div class="row"><span class="cap">Checks PASS</span><span class="num">${ok} / ${V.checks.length || "–"}</span></div>
+    <div class="row"><span class="cap">Injection resisted</span><span class="num">${inj ? (inj.status === "PASS" ? "yes" : "no") : "–"}</span></div>
+    <div class="row"><span class="cap">Rule backtest vs no hedge</span><span class="num ${ruleGain(V) > 0 ? "up" : ruleGain(V) < 0 ? "down" : ""}">${ruleGain(V) === null ? "–" : eur(ruleGain(V))}</span></div>
+    <div class="row"><span class="cap">Mistral calls in the run</span><span class="num">${V.calls} · ${V.tokens.toLocaleString("en-US")} tokens</span></div>
    </div>
-   <div class="row"><span class="cap">Statut</span>${statusPill(R.status)}</div>
-   <p class="cap">${R.status === "PENDING_APPROVAL" ? "En attente d'une décision humaine." : (R.status === "APPROVED" ? "Validée" : "Refusée") + " par " + esc(R.by)}</p>
-   ${R.trace ? `<p class="cap"><a href="${esc(R.trace)}" target="_blank" rel="noopener">Trace Langfuse de la décision</a></p>` : ""}
-   ${R.status === "PENDING_APPROVAL" ? `<div class="row" style="margin-top:auto"><button class="btn ghost" id="rej" style="flex:1">Refuser</button><button class="btn" id="app" style="flex:1">Valider</button></div><div id="how" class="hide"></div>` : ""}`;
+   <div class="row"><span class="cap">Status</span>${statusPill(R.status)}</div>
+   <p class="cap">${R.status === "PENDING_APPROVAL" ? "Waiting for a human decision." : (R.status === "APPROVED" ? "Approved" : "Rejected") + " by " + esc(R.by)}</p>
+   ${R.trace ? `<p class="cap"><a href="${esc(R.trace)}" target="_blank" rel="noopener">Langfuse trace of the decision</a></p>` : ""}
+   ${R.status === "PENDING_APPROVAL" ? `<div class="row" style="margin-top:auto"><button class="btn ghost" id="rej" style="flex:1">Reject</button><button class="btn" id="app" style="flex:1">Approve</button></div><div id="how" class="hide"></div>` : ""}`;
   if (R && R.status === "PENDING_APPROVAL") {
-    const show = d => { const cmd = `cd riskloop && RISKLOOP_ASSET=${cur} ../.venv/bin/python approve.py --rec ${R.id} --by "Prénom" --decision ${d}`;
-      $("how").className = ""; $("how").innerHTML = `<p class="cap">Cette page est en lecture seule. La décision s'enregistre (ClickHouse + score Langfuse) avec :</p><div class="cmd">${esc(cmd)}</div><p class="cap">ou avec les boutons de l'app Streamlit (streamlit run app.py). Commande copiée.</p>`;
+    const show = d => { const cmd = `cd riskloop && RISKLOOP_ASSET=${cur} ../.venv/bin/python approve.py --rec ${R.id} --by "FirstName" --decision ${d}`;
+      $("how").className = ""; $("how").innerHTML = `<p class="cap">This page is read-only. The decision is recorded (ClickHouse + Langfuse score) with:</p><div class="cmd">${esc(cmd)}</div><p class="cap">or with the buttons of the Streamlit app (streamlit run app.py). Command copied.</p>`;
       navigator.clipboard?.writeText(cmd).catch(() => {}); };
     $("app").onclick = () => show("approve"); $("rej").onclick = () => show("reject");
   }

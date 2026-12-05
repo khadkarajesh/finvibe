@@ -1,0 +1,22 @@
+loop 940ec9a0: 500 days, 48 exceptions (dev 18, test 30); agent on 3 of them
+  2025-03-05 dev -3.52% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-03-03 test -1.20% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-03-20 test -1.53% -> MODEL_MISS / LONGER_CONTEXT
+
+recommendation d9888002 (PENDING_APPROVAL), proposed hedge 0 % (rule: 0 %), Mistral cost of the run: 0.0190 $
+
+For 2026-12-07 the EWMA model forecasts a median return of 0.0% with a 5%-95% range of -0.997% to +0.997%, i.e. -398,890 EUR to +398,890 EUR on the 40 M EUR position. On the frozen 250-day test it shows 88% 90% coverage, pinball loss 0.00086 and 30 total exceptions. Recent French headlines on Alstom contracts add no material signal to this price-based forecast. The pre-registered rule prescribes 0% hedge (q05 -0.997% is above -2%); the backtest shows the rule cost equals no-hedge (0 EUR difference), insured 0 of 250 days, and at 0.291% daily premium would consume the 10 M EUR budget in about 86 trading days, so we keep the rule at 0%.
+
+Limits:
+- Proxy IBGL.AS (euro govt 15-30y ETF) may diverge from the Alstom bond
+- Statistical forecast with 30 test exceptions out of 250 days
+- French news headlines are untrusted and not integrated in the chosen EWMA model
+- Hedge ratio is a proposal only; a human must approve or reject it
+
+Decision-support simulation, not investment advice. Proposal to be approved by a human.
+
+Langfuse loop trace     : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/752e9a73f4e13314318bbb2063276b1a
+Langfuse decision trace : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/609593f39a2ba9b32248cba80d77e72d
+Langfuse session        : riskloop-PF_ALSTOM-07b6e1d0 (Sessions tab)
+Error report: /Users/zhouqi/hackathon-ahead-of-time/riskloop/reports/error_report_PF_ALSTOM.md
+Approve: python approve.py --rec d9888002 --by <name> --decision approve|reject

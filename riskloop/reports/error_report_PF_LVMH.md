@@ -1,12 +1,12 @@
-# Rapport de l'agent erreurs, LVMH (action) (période de développement)
+# Error agent report, LVMH (equity) (development period)
 
-Run 6dde42d9, prévisions 6cbe13de, modèle surveillé : timestral (prix seuls).
+Run d41c04af, forecasts 6cbe13de, monitored model: timestral (prices only).
 
-- Jours : 250, exceptions : 26, enquêtes de l'agent : 1
-- Étiquettes : {'NEWS_SHOCK': 1}
-- Suggestions : {'ADD_NEWS_COVARIATES': 1}
-- Modèle du test final : **timestral_news** (plus petite perte pinball en développement)
+- Days: 250, exceptions: 26, agent investigations: 1
+- Labels: {'NEWS_SHOCK': 1}
+- Suggestions: {'ADD_NEWS_COVARIATES': 1}
+- Final test model: **timestral_news** (lowest pinball loss on development)
 
-| Date | Rendement | Fourchette 5-95 % | Étiquette | Suggestion | Raison |
+| Date | Return | 5-95 % range | Label | Suggestion | Reason |
 |---|---|---|---|---|---|
-| 2025-10-15 | +12.22 % | [-3.34 ; 3.13] | NEWS_SHOCK | ADD_NEWS_COVARIATES | Les unes du 15/10/2025 annoncent un bond de LVMH de +12% à +14% après le rebond des ventes en Chine, ce qui explique largement le rendement de +12,2% hors intervalle [−3,3%; +3,1%]. |
+| 2025-10-15 | +12.22 % | [-3.34 ; 3.13] | NEWS_SHOCK | ADD_NEWS_COVARIATES | Actual return was +12.22% vs q95 of +3.13%, and headlines clearly explain the surge: LVMH Q3 2025 sales rebounded in China, sending the stock up ~12-14% (news analyst confidence 0.95, direction up). |

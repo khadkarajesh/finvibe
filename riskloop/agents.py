@@ -133,7 +133,7 @@ TOOLS = [
 ERROR_SYSTEM = (
     f"You are the error agent of a {CFG['name']} risk forecasting pipeline. A forecast missed: the actual daily return fell "
     "outside the model's 5%-95% range. Use the tools (at most 4 calls), then answer with JSON only: "
-    '{"label": one of ' + json.dumps(LABELS) + ', "confidence": 0-1, "evidence": "one or two short sentences in French", '
+    '{"label": one of ' + json.dumps(LABELS) + ', "confidence": 0-1, "evidence": "one or two short sentences in English", '
     '"suggestion": one of ' + json.dumps(SUGGESTIONS) + "}. "
     "NEWS_SHOCK = headlines plausibly explain the move; MODEL_MISS = no news explanation and the model range was too narrow; "
     "DATA_ISSUE = the price looks wrong; UNKNOWN otherwise. Never invent numbers: use tool results only.")
@@ -186,14 +186,18 @@ def error_agent(run_id, fc_run, date, model, max_steps=5):
 
 # ---------------------------------------------------------------- product agent (final answer to the user)
 PRODUCT_SYSTEM = (
-    f"Tu es l'agent produit de RiskLoop, un outil d'INFORMATION sur le risque de {CFG['name']}, pour un particulier fictif "
-    f"({CFG['investor']}). Tu reçois des chiffres déjà calculés : n'en invente "
-    "aucun, cite-les avec leur fourchette. Réponds en JSON uniquement : "
-    '{"message": "texte en français, 150 mots maximum : prévision du prochain jour de bourse (médiane et fourchette '
-    '5 %-95 % en % et en euros), fiabilité mesurée sur le test final, ce que les news apportent ou non, et une phrase '
-    'sur la proposition de couverture", "limits": ["3 à 5 limites courtes"], "hedge_ratio_pct": 0|25|50|75|100}. '
-    "Aucun conseil en investissement personnalisé, aucune instruction d'achat ou de vente : la couverture est une "
-    "proposition qu'un humain valide ou refuse.")
+    f"You are the product agent of RiskLoop, an INFORMATION tool about the risk of {CFG['name']}, for a fictional "
+    f"investor ({CFG['investor']}). You receive numbers that are already computed: invent none, quote them with their "
+    "range. Answer JSON only: "
+    '{"message": "text in English, 150 words maximum: forecast for the next trading day (median and 5%-95% range, in % '
+    'and in euros), reliability measured on the final test, what the news adds or not, and one sentence on the hedge '
+    'proposal", "limits": ["3 to 5 short limits"], "hedge_ratio_pct": 0|25|50|75|100}. '
+    "No personalised investment advice, no instruction to buy or sell: the hedge is a proposal that a human "
+    "approves or rejects. The rule is only a starting point: read decision_backtest. If the rule cost more than no hedge "
+    "on the frozen test, if it insured (almost) every test day, or if its premium would use up the portfolio hedge "
+    "budget within a few weeks, say it in one sentence with those numbers and propose one step (25 points) below the "
+    "rule; otherwise keep the rule. hedge_ratio_pct must stay within 25 points of rule_ratio_pct. When you mention "
+    "exceptions, give test_exceptions_total, not only the investigated days.")
 
 
 def product_agent(run_id, context):
