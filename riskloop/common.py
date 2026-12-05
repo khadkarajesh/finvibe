@@ -76,6 +76,15 @@ MODELS = ["hist_sim", "ewma", "timestral", "timestral_news"]
 MISTRAL_LARGE = os.getenv("MISTRAL_LARGE", "mistral-large-latest")   # check the exact Large 4 id
 MISTRAL_SMALL = os.getenv("MISTRAL_SMALL", "mistral-small-latest")
 MISTRAL_EMBED = os.getenv("MISTRAL_EMBED", "mistral-embed")
+# USD per million tokens (input, output), docs.mistral.ai pricing pages read on 05/12/2026.
+# mistral-large-latest is an alias of mistral-large-4 (checked with client.models.list()).
+MISTRAL_PRICES_USD_PER_M = {"mistral-large-latest": (0.7, 2.1), "mistral-large-4": (0.7, 2.1),
+                            "mistral-small-latest": (0.15, 0.6), "mistral-embed": (0.1, 0.0)}
+
+
+def mistral_cost_usd(model, tokens_in, tokens_out=0):
+    pin, pout = MISTRAL_PRICES_USD_PER_M.get(model, (0.0, 0.0))
+    return {"input": tokens_in * pin / 1e6, "output": tokens_out * pout / 1e6}
 LABELS = ["NEWS_SHOCK", "MODEL_MISS", "DATA_ISSUE", "UNKNOWN"]
 SUGGESTIONS = ["ADD_NEWS_COVARIATES", "LONGER_CONTEXT", "SIMPLER_MODEL", "CHECK_DATA", "NONE"]
 PORTFOLIO_EUR = 100_000

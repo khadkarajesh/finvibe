@@ -22,6 +22,15 @@ from common import (ASSET_ID, CFG, MODELS, PORTFOLIO_EUR, REPORTS_DIR, SUFFIX, c
                     lf_context, new_run_id, save_run, session_id)
 
 
+def run_cost_usd(c, run_id):
+    """Cost of every Mistral call of a loop run, computed in ClickHouse from the stored token counts."""
+    from common import MISTRAL_PRICES_USD_PER_M as P
+    case_in = "multiIf(" + ", ".join(f"model = '{m}', {pin}" for m, (pin, _) in P.items()) + ", 0)"
+    case_out = "multiIf(" + ", ".join(f"model = '{m}', {pout}" for m, (_, pout) in P.items()) + ", 0)"
+    return float(c.query(f"SELECT sum(input_tokens * {case_in} + output_tokens * {case_out}) / 1e6 FROM agent_outputs "
+                         "WHERE run_id = {r:String}", parameters={"r": run_id}).result_rows[0][0] or 0.0)
+
+
 def rule_ratio(q05):
     """Default hedging rule (fixed before looking at the test period): insure more when the forecast 5% loss is large."""
     if q05 <= -0.025:
@@ -157,9 +166,12 @@ def main(a):
         lf.score_current_trace(name="rule_ratio_pct", value=float(rule))
         lf.score_current_trace(name="guardrail_changed_agent", value=float(ratio != int(res.get("hedge_ratio_pct", rule))))
         lf.update_current_span(output={"rec_id": rec_id, "hedge_ratio_pct": ratio, "status": "PENDING_APPROVAL"})
+        cost = run_cost_usd(c, run_id)
+        lf.score_current_trace(name="run_cost_usd", value=cost, comment="tous les appels Mistral de la boucle et de la décision")
     lf.flush()
     save_run("loop", run_id)
-    print(f"\nrecommendation {rec_id} (PENDING_APPROVAL), couverture proposée {ratio} % (règle : {rule} %)\n")
+    print(f"\nrecommendation {rec_id} (PENDING_APPROVAL), couverture proposée {ratio} % (règle : {rule} %), "
+          f"coût Mistral du run : {cost:.4f} $\n")
     print(message)
     print(f"\nLangfuse trace boucle   : {lf.get_trace_url(trace_id=loop_trace)}")
     print(f"Langfuse trace décision : {lf.get_trace_url(trace_id=trace_id)}")

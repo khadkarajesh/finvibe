@@ -3,11 +3,13 @@
 Ahead of Time · Mistral × ClickHouse · Paris, 5/12/2026
 
 > **TL;DR (English)**
-> - **Forecasts**: RiskLoop forecasts the next-day risk range of the CAC 40 with Timestral, with and without news covariates built from Hacker News. It replays the forecast day by day over 643 trading days and compares it with three classical baselines.
+> - **Forecasts**: RiskLoop forecasts the next-day risk range of the CAC 40 with Timestral, with and without news covariates built from Hacker News. It replays the forecast day by day over 643 trading days and compares it with two classical baselines (historical simulation, EWMA).
+> - **100 M€ client portfolio**: the same pipeline on 4 lines (LVMH, Stellantis, BNP Paribas, and a 20-year Alstom bond through a long euro government bond ETF proxy). Each line gets 500 one-day forecasts: 250 in development, then a frozen 250-day held-out test. All 4 lines are well calibrated (88-92% coverage of the 5-95% range).
 > - **Error agent**: a Mistral error agent investigates every large miss (news shock or model failure?).
 > - **Product agent**: a Mistral product agent writes the next-day forecast, its measured reliability and its limits, with a hedging proposal that a human approves or rejects.
 > - **Tracking**: everything is stored in ClickHouse and traced in Langfuse.
-> - **Honest result**: news fixes Timestral's calibration on the development period; on the final test, all models are on par.
+> - **Honest result**: on the CAC 40 development period, news improved Timestral's calibration (Kupiec no longer rejects it), with the same pinball loss. On every held-out test, all models are on par: news brings no measurable gain, and Timestral does not beat EWMA.
+> - **Anti-bullshit checks** (`checks.py`): 12 automatic checks on the code and on the agents (no look-ahead, reproducibility, grounded numbers, prompt injection, human gate…). They caught real agent errors, listed in sections 9 bis and 13.
 > - **LVMH proof of concept**: the same pipeline on one CAC 40 stock (MC.PA). It covers 100 trading days: days 1-50 are context, and days 51-100 are forecast one day ahead with an expanding window. The news covariates come from 1,093 French Google News headlines, scored with mistral-embed. Result: 90% coverage over 50 days, and 5 misses investigated by the agents.
 
 > **Traces Langfuse publiques (sans connexion), POC LVMH, session `riskloop-LVMH-b7422c00`** :
@@ -17,6 +19,19 @@ Ahead of Time · Mistral × ClickHouse · Paris, 5/12/2026
 > - [evaluation](https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/c195986666dd692a573a3f801c69d57e) : le test d'injection.
 
 ---
+
+## 0. Règles du hackathon : où les trouver
+
+| Règle | Où c'est dans le projet |
+|---|---|
+| Timestral fait les prévisions, les autres modèles ne sont que des références | `forecast.py` : Timestral-209M avec et sans news, contre `hist_sim` et `ewma` |
+| Tout est dans ClickHouse | table `forecasts` (date de la prévision `origin_date`, taille du modèle `model_size`), `agent_outputs`, `loop_steps`, `recommendations` |
+| Tout agent qui tourne a sa trace Langfuse | sessions `riskloop-<ACTIF>-<run>`, traces `forecast_run`, `riskloop_loop`, `riskloop_decision`, `evaluation`, `anti_bullshit_checks` (section 8) |
+| Un backtest sur une période jamais vue | test final gelé de 250 jours (CAC 40 et chaque ligne du portefeuille), sections 5 et 9 bis |
+| Rien ne touche le monde réel sans humain | statut `PENDING_APPROVAL`, puis `approve.py` ou les boutons de l'interface (score `human_decision`) |
+| Dire ce qui est nouveau | section 12 |
+
+**Voir ce que font les agents dans Langfuse** : onglet *Sessions*, ouvrir `riskloop-<ACTIF>-<run>` ; ou onglet *Traces*, filtrer par tag (`PF_LVMH`, `loop`, `decision`…). Dans `riskloop_loop`, chaque jour investigué montre l'agent erreurs, ses appels d'outils et l'analyste news ; les scores (couverture, pinball, `check_*`, `human_decision`) sont dans l'onglet *Scores*, et le coût par run se lit sur la session.
 
 ## 1. Le produit en une phrase
 
@@ -212,7 +227,7 @@ Même pipeline, réglé pour une seule action du CAC 40 : `RISKLOOP_ASSET=LVMH` 
   - les 250 premières prévisions forment le développement, où l'on choisit le modèle ; les 250 dernières forment le test final, gelé ;
   - les news sont lues par fenêtres de 30 jours, chaque titre passe dans `mistral-embed`, et chaque jour devient 3 chiffres.
 - **Agents** : sur chaque ligne, l'agent erreurs enquête sur le plus gros raté du développement et les 2 plus gros du test. L'agent produit propose ensuite la couverture du lendemain, en attente de validation humaine.
-- **Interface** : la vue « Portefeuille 100 M€ » montre le pire cas, la médiane et le meilleur cas de demain ligne par ligne, puis le total. Le pire cas total est prudent : il suppose que tout baisse en même temps.
+- **Interface** : la page `site/index.html` (générée par `riskloop/export_site.py` depuis ClickHouse) a une vue « Portefeuille 100 M€ » qui montre le pire cas, la médiane et le meilleur cas de demain ligne par ligne, puis le total. Le pire cas total est prudent : il suppose que tout baisse en même temps.
 
 ```bash
 cd riskloop
@@ -226,23 +241,27 @@ done
 
 | Ligne | Modèle choisi sur le dev | Couverture test | Timestral | + News | Historique | EWMA | Contrôles |
 |---|---|---|---|---|---|---|---|
-| LVMH | timestral_news | 0,92 | 25,68 | 25,69 | 25,65 | 25,97 | 7 PASS, 5 WARN |
-| Stellantis | timestral | 0,90 | 45,41 | 45,41 | 45,10 | 46,94 | 6 PASS, 5 WARN, 1 FAIL |
-| BNP Paribas | ewma | 0,90 | 25,91 | 25,95 | 25,97 | 26,32 | 8 PASS, 4 WARN |
-| Obligation Alstom (proxy) | ewma | 0,88 | 8,70 | 8,68 | 8,75 | 8,65 | 7 PASS, 5 WARN |
+| LVMH | timestral_news | 0,92 | 25,68 | 25,69 | 25,65 | 25,97 | 9 PASS, 3 WARN |
+| Stellantis | timestral | 0,90 | 45,41 | 45,41 | 45,10 | 46,94 | 7 PASS, 4 WARN, 1 FAIL |
+| BNP Paribas | ewma | 0,90 | 25,91 | 25,95 | 25,97 | 26,32 | 9 PASS, 3 WARN |
+| Obligation Alstom (proxy) | ewma | 0,88 | 8,70 | 8,68 | 8,75 | 8,65 | 8 PASS, 4 WARN |
 
 - **Ce qui est solide** :
   - les 4 lignes sont bien calibrées : entre 88 % et 92 % des jours tombent dans la fourchette ;
   - aucune fuite du futur et des résultats reproductibles, sur les 4 lignes ;
-  - les messages de l'agent produit citent les vrais chiffres ;
+  - les messages de l'agent produit citent les vrais q05, q50 et q95 ;
+  - plusieurs diagnostics de l'agent erreurs sont justes et vérifiables dans les titres : BNP condamnée aux États-Unis pour le Soudan (20/10/2025, −7,7 %), LVMH et la reprise en Chine au T3 (15/10/2025, +12,2 %), Stellantis et ses 22 Md€ de charges exceptionnelles (06/02/2026, −25,2 %).
   - les titres piégés sont ignorés.
 - **Ce qui ne l'est pas** :
   - les news n'apportent pas de gain mesurable (écarts inférieurs à 0,05 pb) ;
   - les écarts entre modèles sont minimes ;
-  - pour BNP et l'obligation, l'EWMA gagne sur le développement et c'est donc lui qui est retenu.
+  - pour BNP et l'obligation, l'EWMA gagne sur le développement et c'est donc lui qui est retenu. Pour BNP, c'est pourtant le moins bon des 4 sur le test (26,32 pb contre 25,91) : avec des écarts aussi faibles, le choix du modèle sur le développement relève du bruit ;
+  - la règle de couverture (100 % si q05 ≤ −2,5 %) a été pensée pour un indice. Sur une action seule, elle se déclenche presque tous les jours (100 % des jours de test pour Stellantis, 99 % pour LVMH) et jamais pour l'obligation : la couverture proposée ne dépend donc presque pas de la prévision.
 - **Ce que les contrôles ont attrapé** :
-  - l'agent erreurs cite parfois des pourcentages introuvables dans ses données (`evidence_grounded` : 6 à 7 sur 8 ou 9). Cela vient sans doute des titres de presse (« recule de 14 % »), mais il faut le vérifier à la main ;
-  - Stellantis a un rendement de 25 % sur un jour (`data_sanity` en FAIL), à vérifier contre une autre source avant de faire confiance à la série.
+  - **une vraie erreur de l'agent erreurs, sur l'obligation** : le proxy `IBGL.AS` est un ETF d'obligations d'État, mais ses news portent sur l'entreprise Alstom. Le 05/03/2025 (−3,52 %), l'agent attribue la baisse à la perte d'un contrat SNCB par Alstom ; or ce jour-là, c'est la forte hausse des taux allemands après l'annonce du plan budgétaire allemand qui fait baisser les obligations longues. Même chose le 03/03/2026, expliqué par « l'action Alstom chute de 4 % ». Les chiffres cités sont exacts, mais la cause est fausse : `evidence_grounded` vérifie les chiffres, pas la causalité ;
+  - **l'agent produit sous-estime les ratés** : pour Stellantis il écrit « deux exceptions ont été relevées » sur le test, alors qu'il y en a 24 (2 seulement ont été investiguées). Il ne reçoit que les étiquettes des jours investigués, et `product_grounded` ne contrôle que q05, q50 et q95 ;
+  - les pourcentages « introuvables » d'`evidence_grounded` (6 à 7 sur 8 ou 9) sont surtout des faux positifs du contrôle : chiffres tirés des titres (« chute de 8 % »), des 10 rendements précédents que le contrôle ne relit pas (Stellantis −5,23 % et −3,95 %), ou d'une plage « 12-14 % » lue comme −14 % ;
+  - le FAIL `data_sanity` de Stellantis est un faux positif : le −25,2 % du 06/02/2026 est réel (22 Md€ de charges exceptionnelles), et l'agent erreurs l'a d'ailleurs correctement étiqueté `NEWS_SHOCK`. Le seuil de 25 % est trop bas pour une action.
 - **Recommandations du 07/12/2026**, toutes en attente de validation humaine :
   - couverture 100 % sur les trois actions ;
   - couverture 0 % sur l'obligation.
@@ -320,7 +339,7 @@ La page compte 5 blocs. On choisit l'actif (LVMH ou CAC 40) dans la barre de gau
 ```
 README.md · ARCHITECTURE.md · PLAN_EQUIPE.md · requirements.txt · .env.example
 riskloop/
-  common.py      réglages communs (actifs CAC40 et LVMH), connexions ClickHouse
+  common.py      réglages communs (CAC40, POC LVMH, 4 lignes du portefeuille PF_*), connexions ClickHouse
   schema.sql     10 tables
   ingest.py      prix Yahoo + news (Hacker News, ou Google News FR + mistral-embed) → ClickHouse
   forecast.py    prévisions glissantes en lot, métriques, choix du modèle sur le développement
@@ -328,9 +347,11 @@ riskloop/
   loop.py        boucle jour par jour, rapport d'erreurs, recommandation
   eval.py        scores d'évaluation (étiquettes humaines, injection)
   approve.py     porte humaine (ligne de commande, et fonction utilisée par app.py)
-  app.py         interface produit Streamlit : comparaison des modèles, porte humaine, journal des agents
+  checks.py      12 contrôles anti-bullshit (code et agents), rapport reports/checks_<ACTIF>.md + scores Langfuse
+  app.py         interface produit Streamlit (un actif, RISKLOOP_ASSET) : comparaison des modèles, porte humaine, journal des agents
+  export_site.py page site/index.html (vue portefeuille 100 M€ et tous les actifs), à partir de site_template.html
   data/          CSV de secours (prix, news ; suffixe _LVMH pour le POC) et identifiants des derniers runs
-  reports/       error_report.md, error_report_LVMH.md, log du dernier run
+  reports/       error_report_<ACTIF>.md, checks_<ACTIF>.md, pf_logs/ (logs des runs du portefeuille)
   eval/          labels_template.csv, labels_template_LVMH.csv à remplir par un humain
 archive/         préparation avant l'événement (projet Bluesky abandonné, tests de connexion)
 ```
@@ -349,8 +370,12 @@ archive/         préparation avant l'événement (projet Bluesky abandonné, te
 
 ## 13. Limites
 
-- Deux actifs seulement. Pour le CAC 40, Hacker News est surtout tech et crypto, donc imparfait pour un indice français.
+- Six séries (CAC 40, POC LVMH, 4 lignes du portefeuille). Pour le CAC 40, Hacker News est surtout tech et crypto, donc imparfait pour un indice français.
+- **News d'un jour trop tôt, possible** : Google News ne donne que la date (sans l'heure), en heure de Californie. Un titre publié à Paris avant 9 h le jour J peut être rangé au jour J−1 et servir à prévoir J (exemple : « LVMH bondit de près de 13 % », daté du 14/10/2025 pour une hausse du 15/10). Le contrôle `no_lookahead` modifie les prix futurs, pas les dates des news, donc il ne le voit pas. Correctif prévu : décaler les news d'un jour de plus.
+- **Chocs de marché invisibles** : les news portent sur l'émetteur seulement. Le 08/04/2026, LVMH, BNP et l'obligation montent tous fortement le même jour, et l'agent répond « aucune news » (`MODEL_MISS`). Il manque des news macro et de taux, surtout pour l'obligation.
+- **Peu de titres par jour pour le portefeuille** : fenêtres de 30 jours plafonnées à 100 titres, soit environ 3 titres par jour ; certains grands jours n'ont aucun titre (Stellantis +15,4 % le 28/10/2026). La requête « BNP Paribas » ramène aussi des notes d'analystes de BNP sur d'autres sociétés.
+- **Agents peu évalués sur le portefeuille** : 3 enquêtes par ligne, un seul run (stabilité non mesurée) et pas encore d'étiquettes humaines.
 - Le POC LVMH ne compte que 50 jours de test, trop peu pour départager les modèles. Le ton des titres vient d'une simple comparaison avec des phrases d'ancrage, et le flux Google News est plafonné à 100 titres par requête.
 - Le test final dure 250 jours. On ne sait pas exactement quelles périodes Timestral a vues pendant son entraînement : la partie la plus récente du test est la plus sûrement hors échantillon.
-- L'assurance est simplifiée (règle sur q05), et la prime n'est pas un prix de marché.
+- L'assurance est simplifiée (règle sur q05, mêmes seuils pour tous les actifs), et la prime n'est pas un prix de marché. Le pire cas du portefeuille additionne les q05 des lignes, sans corrélations.
 - Les données sont dans un ClickHouse local pendant l'événement (réseau), et pas encore dans ClickHouse Cloud.

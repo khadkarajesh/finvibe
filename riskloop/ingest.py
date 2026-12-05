@@ -14,7 +14,7 @@ import pandas as pd
 import requests
 
 from common import (ASSET_ID, CFG, DATA_DIR, MISTRAL_EMBED, PRICE_START, ROOT, SUFFIX, YAHOO_SYMBOL, ch,
-                    playground)
+                    mistral_cost_usd, playground)
 
 warnings.filterwarnings("ignore")
 
@@ -171,7 +171,8 @@ def embed_tone(titles, pos_anchors=POS_ANCHORS, neg_anchors=NEG_ANCHORS):
                             raise
                         time.sleep(5 * (attempt + 1))
                 try:
-                    lf.update_current_generation(usage_details={"input": resp.usage.prompt_tokens})
+                    lf.update_current_generation(usage_details={"input": resp.usage.prompt_tokens},
+                                                 cost_details=mistral_cost_usd(MISTRAL_EMBED, resp.usage.prompt_tokens))
                 except Exception:
                     pass
             out += [d.embedding for d in resp.data]

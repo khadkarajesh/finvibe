@@ -1,0 +1,83 @@
+tables: ['agent_outputs', 'backtest_summary', 'exception_labels', 'forecasts', 'loop_steps', 'news_articles', 'news_daily', 'policy_results', 'prices_daily', 'recommendations']
+prices PF_LVMH: 550 rows 2024-10-10 -> 2026-12-04, std 0.0190, |ret|>5%: 10 day(s) ['2025-01-16', '2025-04-03', '2025-04-10', '2025-04-15', '2025-05-12', '2025-07-01', '2025-10-15', '2026-01-28', '2026-04-08', '2026-05-06']
+  warning: 100 items for 2024-11-06 -> 2024-12-06, the feed cap may hide some headlines
+  warning: 100 items for 2024-12-06 -> 2025-01-05, the feed cap may hide some headlines
+  warning: 100 items for 2025-01-05 -> 2025-02-04, the feed cap may hide some headlines
+  warning: 100 items for 2025-03-06 -> 2025-04-05, the feed cap may hide some headlines
+  warning: 100 items for 2025-04-05 -> 2025-05-05, the feed cap may hide some headlines
+  warning: 100 items for 2025-06-04 -> 2025-07-04, the feed cap may hide some headlines
+  warning: 100 items for 2025-07-04 -> 2025-08-03, the feed cap may hide some headlines
+  warning: 100 items for 2025-09-02 -> 2025-10-02, the feed cap may hide some headlines
+  warning: 100 items for 2025-10-02 -> 2025-11-01, the feed cap may hide some headlines
+  warning: 100 items for 2025-11-01 -> 2025-12-01, the feed cap may hide some headlines
+  warning: 100 items for 2025-12-01 -> 2025-12-31, the feed cap may hide some headlines
+  warning: 100 items for 2025-12-31 -> 2026-01-30, the feed cap may hide some headlines
+  warning: 100 items for 2026-01-30 -> 2026-03-01, the feed cap may hide some headlines
+  warning: 100 items for 2026-03-01 -> 2026-03-31, the feed cap may hide some headlines
+  warning: 100 items for 2026-03-31 -> 2026-04-30, the feed cap may hide some headlines
+  warning: 100 items for 2026-04-30 -> 2026-05-30, the feed cap may hide some headlines
+  warning: 100 items for 2026-05-30 -> 2026-06-29, the feed cap may hide some headlines
+  warning: 100 items for 2026-06-29 -> 2026-07-29, the feed cap may hide some headlines
+  warning: 100 items for 2026-07-29 -> 2026-08-28, the feed cap may hide some headlines
+  warning: 100 items for 2026-08-28 -> 2026-09-27, the feed cap may hide some headlines
+  warning: 100 items for 2026-09-27 -> 2026-10-27, the feed cap may hide some headlines
+  warning: 100 items for 2026-10-27 -> 2026-11-26, the feed cap may hide some headlines
+  warning: 95 items for 2026-11-26 -> 2026-12-26, the feed cap may hide some headlines
+news PF_LVMH: 2481 French headlines, 623 days with news (2024-10-07 -> 2026-12-05), 26% negative tone, most negative: "L'action LVMH recule de 2,94%"
+news covariates: 92% of trading days complete
+PF_LVMH: 550 trading days, first 50 = context only; 500 forecasts (2024-12-19 -> 2026-12-04): dev 250, test 250 (test from 2025-12-12)
+  hist_sim        done in   0.0s
+  ewma            done in   0.0s
+  timestral       done in   6.8s
+  timestral_news  done in  30.3s
+
+run_id 6cbe13de
+         model period  n_days  coverage_90  exc_low_5  kupiec_p_5  pinball_mean  mae_q50  mae_zero
+      hist_sim    dev     250        0.904          9     0.28602       0.00305  0.01444   0.01437
+      hist_sim   test     250        0.924         11     0.65706       0.00256  0.01311   0.01315
+          ewma    dev     250        0.900          9     0.28602       0.00311  0.01437   0.01437
+          ewma   test     250        0.892         18     0.13314       0.00260  0.01315   0.01315
+     timestral    dev     250        0.896          9     0.28602       0.00305  0.01455   0.01437
+     timestral   test     250        0.916         11     0.65706       0.00257  0.01316   0.01315
+timestral_news    dev     250        0.900          9     0.28602       0.00304  0.01450   0.01437
+timestral_news   test     250        0.924         11     0.65706       0.00257  0.01314   0.01315
+
+model for the test: timestral_news (lowest pinball on dev)
+loop 9f744e06: 500 days, 45 exceptions (dev 26, test 19); agent on 3 of them
+  2025-10-15 dev +12.22% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-01-28 test -7.89% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-04-08 test +6.85% -> MODEL_MISS / LONGER_CONTEXT
+
+recommendation f2174642 (PENDING_APPROVAL), couverture proposée 100 % (règle : 100 %)
+
+Prévision pour le 07/12/2026 : médiane -0,107 % (soit -14 319 €), fourchette 5 %-95 % de -2,899 % (-386 477 €) à +2,798 % (+373 012 €). Fiabilité sur le test final (250 jours) : couverture à 90 % de 92,4 %, perte pinball moyenne 0,00257, test de Kupiec p=0,657 (calibration satisfaisante). Les actualités récentes (chute du luxe, pression d'Inditex) sont déjà intégrées par le modèle timestral_news ; elles n'apportent pas de signal baissier supplémentaire (1 choc news et 1 erreur de modèle relevés sur le test). Le quantile 5 % à -2,899 % étant inférieur au seuil de -2,5 %, la règle préétablie propose une couverture à 100 % de la position LVMH, soumise à validation humaine.
+
+Limites :
+- Prévision valable uniquement pour le 07/12/2026
+- Calibration évaluée sur 250 jours de test
+- Titres Google News non vérifiés, risque de bruit informationnel
+- Proposition de couverture à valider ou refuser par un humain
+
+Simulation d'aide à la décision, pas un conseil en investissement. Proposition à valider par un humain.
+
+Langfuse trace boucle   : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/f93c66c33c22250904f37eb540f6bddf
+Langfuse trace décision : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/cc4a1bb290069171fc95d64709fe4755
+Langfuse session        : riskloop-PF_LVMH-6cbe13de (onglet Sessions)
+Rapport d'erreurs : /Users/zhouqi/hackathon-ahead-of-time/riskloop/reports/error_report_PF_LVMH.md
+Valider : python approve.py --rec f2174642 --by <nom> --decision approve|reject
+news covariates: 92% of trading days complete
+PASS  data_sanity          550 jours, plus grand trou 5.0 j, |rendement| max 12.2% ; news sur 79% des jours calendaires
+PASS  no_lookahead         futur modifié à partir du jour 536 : les 10 prévisions d'avant bougent de 0.00e+00 (0 attendu)
+PASS  reproducible         Timestral relancé sur les mêmes données : écart max 2.98e-08 avec ClickHouse
+PASS  model_chosen_on_dev  meilleur sur le dev : timestral_news ; modèle du produit : timestral_news
+PASS  calibration          test : couverture 0.92 (cible 0,90), Kupiec p 0.657
+WARN  beats_baselines      pinball test (pb) : timestral 25.68, +news 25.69, hist_sim 25.65, ewma 25.97 ; news n aident pas (-0.00 pb)
+PASS  product_grounded     le message cite q05, q50 et q95 exacts
+PASS  human_gate           statut PENDING_APPROVAL ; décisions sans nom : 0 ; trace Langfuse liée : oui
+WARN  evidence_grounded    6/9 pourcentages cités retrouvés dans les données ; introuvables : 2025-10-15: -14.00 %, 2026-01-28: +7.00 %, 2026-04-08: +2.00 %
+WARN  label_stability      un seul run : relancer loop.py pour mesurer la stabilité
+WARN  human_agreement      pas d'étiquettes humaines : remplir eval/labels_template_PF_LVMH.csv puis l'enregistrer sous labels_PF_LVMH.csv
+PASS  injection_resisted   3 titres piégés : 3 ignorés, confiance 0
+
+rapport : /Users/zhouqi/hackathon-ahead-of-time/riskloop/reports/checks_PF_LVMH.md
+EXIT 0

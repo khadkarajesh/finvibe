@@ -1,0 +1,51 @@
+tables: ['agent_outputs', 'backtest_summary', 'exception_labels', 'forecasts', 'loop_steps', 'news_articles', 'news_daily', 'policy_results', 'prices_daily', 'recommendations']
+prices PF_ALSTOM: 550 rows 2024-10-08 -> 2026-12-04, std 0.0061, |ret|>5%: 0 day(s) []
+  Google News rate limit (429): waiting 20s
+  Google News rate limit (429): waiting 20s
+  warning: 100 items for 2025-12-29 -> 2026-01-28, the feed cap may hide some headlines
+  warning: 100 items for 2026-08-26 -> 2026-09-25, the feed cap may hide some headlines
+  warning: 100 items for 2026-09-25 -> 2026-10-25, the feed cap may hide some headlines
+  warning: 100 items for 2026-10-25 -> 2026-11-24, the feed cap may hide some headlines
+news PF_ALSTOM: 1751 French headlines, 556 days with news (2024-10-05 -> 2026-12-05), 27% negative tone, most negative: 'Alstom plonge en Bourse après un sévère avertissement sur résultats'
+news covariates: 85% of trading days complete
+PF_ALSTOM: 550 trading days, first 50 = context only; 500 forecasts (2024-12-17 -> 2026-12-04): dev 250, test 250 (test from 2025-12-11)
+  hist_sim        done in   0.0s
+  ewma            done in   0.0s
+  timestral       done in   6.5s
+  timestral_news  done in  29.9s
+
+run_id 07b6e1d0
+         model period  n_days  coverage_90  exc_low_5  kupiec_p_5  pinball_mean  mae_q50  mae_zero
+      hist_sim    dev     250        0.900         13     0.88535       0.00089  0.00473   0.00469
+      hist_sim   test     250        0.880         17     0.21458       0.00088  0.00464   0.00463
+          ewma    dev     250        0.912         11     0.65706       0.00088  0.00469   0.00469
+          ewma   test     250        0.880         18     0.13314       0.00086  0.00463   0.00463
+     timestral    dev     250        0.928          8     0.16322       0.00090  0.00475   0.00469
+     timestral   test     250        0.876         18     0.13314       0.00087  0.00464   0.00463
+timestral_news    dev     250        0.924          9     0.28602       0.00090  0.00473   0.00469
+timestral_news   test     250        0.880         18     0.13314       0.00087  0.00464   0.00463
+
+model for the test: ewma (lowest pinball on dev)
+loop 9ffefe0b: 500 days, 48 exceptions (dev 18, test 30); agent on 3 of them
+  2025-03-05 dev -3.52% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-03-03 test -1.20% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-03-20 test -1.53% -> MODEL_MISS / LONGER_CONTEXT
+
+recommendation b2c9c507 (PENDING_APPROVAL), couverture proposée 0 % (règle : 0 %)
+
+Pour le 07/12/2026, prévision médiane 0,0 %, fourchette 5 %-95 % : -0,997 % à +0,997 % (soit -398 890 € à +398 890 € sur 40 M€). Fiabilité test final (250 j) : couverture 90 % à 88 %, pinball moyen 0,00086, Kupiec p=0,133 (non rejet). Les news récentes (contrats UK, cours) n'apportent rien de fiable : le modèle news ne gagne pas (couverture 88 %). Selon la règle préfixée (q05 > -2 %), proposition de couverture : 0 %, soumise à validation humaine.
+
+Limites :
+- Prévision valable uniquement pour le 07/12/2026
+- Proxy ETF IBGL.AS : risque de base vs obligation réelle
+- 2 exceptions sur le test : 1 NEWS_SHOCK, 1 MODEL_MISS
+- Headlines Google non fiables, non intégrées au modèle EWMA retenu
+
+Simulation d'aide à la décision, pas un conseil en investissement. Proposition à valider par un humain.
+
+Langfuse trace boucle   : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/9c39498e7a2e6f2d987e70c2d241c5f2
+Langfuse trace décision : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/192c8b95d12cd443df0fd5f96013fdda
+Langfuse session        : riskloop-PF_ALSTOM-07b6e1d0 (onglet Sessions)
+Rapport d'erreurs : /Users/zhouqi/hackathon-ahead-of-time/riskloop/reports/error_report_PF_ALSTOM.md
+Valider : python approve.py --rec b2c9c507 --by <nom> --decision approve|reject
+EXIT 0

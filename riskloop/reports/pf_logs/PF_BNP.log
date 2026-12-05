@@ -1,0 +1,66 @@
+tables: ['agent_outputs', 'backtest_summary', 'exception_labels', 'forecasts', 'loop_steps', 'news_articles', 'news_daily', 'policy_results', 'prices_daily', 'recommendations']
+prices PF_BNP: 550 rows 2024-10-10 -> 2026-12-04, std 0.0174, |ret|>5%: 9 day(s) ['2025-04-03', '2025-04-04', '2025-04-10', '2025-10-20', '2026-01-09', '2026-04-01', '2026-04-08', '2026-05-06', '2026-06-12']
+  Google News rate limit (429): waiting 20s
+  Google News rate limit (429): waiting 20s
+  warning: 100 items for 2025-02-04 -> 2025-03-06, the feed cap may hide some headlines
+  warning: 100 items for 2025-05-05 -> 2025-06-04, the feed cap may hide some headlines
+  warning: 100 items for 2025-06-04 -> 2025-07-04, the feed cap may hide some headlines
+  warning: 100 items for 2025-10-02 -> 2025-11-01, the feed cap may hide some headlines
+  warning: 100 items for 2025-11-01 -> 2025-12-01, the feed cap may hide some headlines
+  warning: 100 items for 2025-12-01 -> 2025-12-31, the feed cap may hide some headlines
+  warning: 100 items for 2025-12-31 -> 2026-01-30, the feed cap may hide some headlines
+  warning: 100 items for 2026-01-30 -> 2026-03-01, the feed cap may hide some headlines
+  warning: 100 items for 2026-03-01 -> 2026-03-31, the feed cap may hide some headlines
+  warning: 100 items for 2026-03-31 -> 2026-04-30, the feed cap may hide some headlines
+  warning: 100 items for 2026-04-30 -> 2026-05-30, the feed cap may hide some headlines
+  warning: 100 items for 2026-05-30 -> 2026-06-29, the feed cap may hide some headlines
+  warning: 100 items for 2026-06-29 -> 2026-07-29, the feed cap may hide some headlines
+  warning: 100 items for 2026-07-29 -> 2026-08-28, the feed cap may hide some headlines
+  warning: 100 items for 2026-08-28 -> 2026-09-27, the feed cap may hide some headlines
+  warning: 100 items for 2026-09-27 -> 2026-10-27, the feed cap may hide some headlines
+  warning: 100 items for 2026-10-27 -> 2026-11-26, the feed cap may hide some headlines
+  warning: 100 items for 2026-11-26 -> 2026-12-26, the feed cap may hide some headlines
+news PF_BNP: 2409 French headlines, 634 days with news (2024-10-08 -> 2026-12-04), 43% negative tone, most negative: "Societe generale : Les craintes autour de l'IA se propagent aux banques, Société Générale "
+news covariates: 95% of trading days complete
+PF_BNP: 550 trading days, first 50 = context only; 500 forecasts (2024-12-19 -> 2026-12-04): dev 250, test 250 (test from 2025-12-12)
+  hist_sim        done in   0.0s
+  ewma            done in   0.0s
+  timestral       done in   6.8s
+  timestral_news  done in  29.5s
+
+run_id f18eefdb
+         model period  n_days  coverage_90  exc_low_5  kupiec_p_5  pinball_mean  mae_q50  mae_zero
+      hist_sim    dev     250        0.872         14     0.66907       0.00267  0.01301   0.01310
+      hist_sim   test     250        0.908         13     0.88535       0.00260  0.01305   0.01302
+          ewma    dev     250        0.896         12     0.88390       0.00262  0.01310   0.01310
+          ewma   test     250        0.900         15     0.48124       0.00263  0.01302   0.01302
+     timestral    dev     250        0.880         16     0.32937       0.00263  0.01316   0.01310
+     timestral   test     250        0.888         17     0.21458       0.00259  0.01304   0.01302
+timestral_news    dev     250        0.896         14     0.66907       0.00262  0.01315   0.01310
+timestral_news   test     250        0.900         15     0.48124       0.00259  0.01309   0.01302
+
+model for the test: ewma (lowest pinball on dev)
+loop 53121a8f: 500 days, 55 exceptions (dev 30, test 25); agent on 3 of them
+  2025-10-20 dev -7.73% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+  2026-01-09 test +5.70% -> MODEL_MISS / LONGER_CONTEXT
+  2026-08-27 test -4.79% -> NEWS_SHOCK / ADD_NEWS_COVARIATES
+
+recommendation 1d44515d (PENDING_APPROVAL), couverture proposée 100 % (règle : 100 %)
+
+Pour le prochain jour de bourse (07/12/2026), la prévision médiane est de 0,0 %, avec une fourchette 5 %-95 % allant de -2,784 % à +2,784 %, soit -371 152 € à +371 152 € sur la position de 13,3 M €. Sur le test final de 250 jours, le modèle EWMA affiche une couverture à 90 % de 90,0 %, une perte pinball moyenne de 0,00263 et un test de Kupiec à p = 0,48. Les actualités récentes (ETF, options, recommandations sur Kalmar/SKF, remboursement obligataire) n'apportent pas de signal directionnel clair ; un choc news a été relevé durant le test. Compte tenu d'un q05 à -2,784 % (≤ -2,5 %), une proposition de couverture à 100 % est soumise à validation humaine.
+
+Limites :
+- Prévision valable pour un seul jour de bourse (07/12/2026)
+- Modèle EWMA réactif aux chocs : 1 exception MODEL_MISS et 1 NEWS_SHOCK sur 250 jours de test
+- Actualités non intégrées au modèle retenu (timestral_news non sélectionné malgré une perte pinball similaire)
+- Fourchette symétrique ±2,784 % ; la médiane à 0 % reflète l'absence de direction privilégiée
+- Couverture proposée selon règle préfixée, sans conseil d'achat ou de vente
+
+Simulation d'aide à la décision, pas un conseil en investissement. Proposition à valider par un humain.
+
+Langfuse trace boucle   : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/bf5e1f74b1c770180a367cc53a6cf7e2
+Langfuse trace décision : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/0ea1f92106b21ba574a2efca0d8a312b
+Langfuse session        : riskloop-PF_BNP-f18eefdb (onglet Sessions)
+Rapport d'erreurs : /Users/zhouqi/hackathon-ahead-of-time/riskloop/reports/error_report_PF_BNP.md
+Valider : python approve.py --rec 1d44515d --by <nom> --decision approve|reject
+EXIT 0

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 from langfuse import get_client
 
-from common import (CFG, LABELS, MISTRAL_LARGE, MISTRAL_SMALL, MODELS, SUGGESTIONS, ch)
+from common import (CFG, LABELS, MISTRAL_LARGE, MISTRAL_SMALL, MODELS, SUGGESTIONS, ch, mistral_cost_usd)
 
 _CLIENT = None
 
@@ -55,7 +55,8 @@ def chat(agent, model, messages, run_id, target_date=None, **kw):
         out = {"content": msg.content,
                "tool_calls": [{"name": t.function.name, "arguments": t.function.arguments}
                               for t in (msg.tool_calls or [])]}
-        lf.update_current_generation(output=out, usage_details={"input": u.prompt_tokens, "output": u.completion_tokens})
+        lf.update_current_generation(output=out, usage_details={"input": u.prompt_tokens, "output": u.completion_tokens},
+                                     cost_details=mistral_cost_usd(model, u.prompt_tokens, u.completion_tokens))
     ch().insert("agent_outputs", [[run_id, agent, target_date, model, u.prompt_tokens, u.completion_tokens, ms,
                                    json.dumps(out, ensure_ascii=False, default=str)]],
                 column_names=["run_id", "agent", "target_date", "model", "input_tokens", "output_tokens",
