@@ -123,17 +123,19 @@ Chaque membre de l'équipe code avec son propre assistant (Claude Code ou ChatGP
 
 ## 8. Observabilité et évaluation (Langfuse)
 
-- **Traces** :
-  - `forecast_run` : un span par modèle, plus le temps de calcul ;
-  - `riskloop_run` : un span par jour investigué, avec les appels Mistral et les outils ;
-  - `evaluation`.
-- **Scores** :
-  - `test_coverage_90`, `test_pinball` ;
-  - `n_exceptions`, `n_agent_investigations` ;
-  - `hedge_ratio_pct` ;
-  - `injection_resisted` ;
-  - `label_accuracy`, dès que les étiquettes humaines sont remplies dans `riskloop/eval/labels.csv`.
+Une **session Langfuse par run de prévision** (`riskloop-<ACTIF>-<run>`) regroupe tout le parcours, dans l'onglet *Sessions* :
+
+| Trace | Ce qu'on y voit | Scores |
+|---|---|---|
+| `forecast_run` | un span par modèle (hist_sim, ewma, timestral, timestral_news), temps de calcul | `test_coverage_90_chosen`, `test_pinball_chosen` |
+| `riskloop_loop` | la boucle jour par jour : un span par jour investigué, avec l'agent erreurs, ses outils et l'analyste news | `test_coverage_90`, `test_pinball`, `n_exceptions`, `n_agent_investigations` |
+| `riskloop_decision` | l'agent produit qui lit tout et propose la prévision du lendemain et la couverture | `hedge_ratio_pct`, `rule_ratio_pct`, `guardrail_changed_agent`, puis `human_decision` (1 = validé, 0 = refusé) envoyé par `approve.py` |
+| `evaluation` | le test d'injection et l'accord avec les étiquettes humaines | `injection_resisted`, `label_accuracy` |
+
+- **Filtres** : chaque trace porte les tags `<ACTIF>` et `<étape>` (forecast, loop, decision, eval, ingest), et sa *version* est le commit Git du code qui l'a produite.
+- **Lien avec ClickHouse** : la table `recommendations` garde `trace_id` et `session_id`. On passe ainsi d'une recommandation à sa trace.
 - **Coût par run** : Langfuse le calcule à partir des tokens de chaque appel Mistral.
+- **Hors Langfuse** : les agents de code qui ont construit le produit (Claude Code, ChatGPT) n'y sont pas. On les vérifie par le code, les tests et l'historique Git.
 
 ## 9. Preuve de concept LVMH : 100 jours, news en français
 
@@ -156,7 +158,7 @@ Même pipeline, réglé pour une seule action du CAC 40 : `RISKLOOP_ASSET=LVMH` 
   - on obtient 50 prévisions à un jour, toutes en test ;
   - le modèle du produit (`timestral_news`) est fixé avant de voir les résultats, car il n'y a pas de période de développement pour le choisir.
 
-**Résultats sur les 50 jours de test** (run de prévision `558f5b3e`) :
+**Résultats sur les 50 jours de test** (run de prévision `b7422c00`, identique au premier run : Timestral est déterministe) :
 
 | Modèle | Couverture 90 % | Sous q05 | Kupiec p | Pinball |
 |---|---|---|---|---|
@@ -169,21 +171,24 @@ Même pipeline, réglé pour une seule action du CAC 40 : `RISKLOOP_ASSET=LVMH` 
   - les fourchettes sont bien calibrées : 90 % des jours tombent dedans, ce qui correspond à l'objectif ;
   - les écarts de pinball entre modèles sont dans le bruit sur 50 jours, et les news ne font pas mieux ici ;
   - c'est une démonstration que tout tourne de bout en bout, pas une preuve de performance.
-- **Agents** (run de boucle `afae2996`) :
+- **Agents** (run de boucle `39cb4280`) :
   - 5 exceptions sur 50 jours, toutes investiguées par l'agent erreurs ;
-  - 4 diagnostics `MODEL_MISS` (fourchette trop étroite, aucune news n'explique le mouvement) ;
-  - 1 diagnostic `NEWS_SHOCK` le 20/11 (−2,54 %) : selon les titres, LVMH se retire de la course au rachat d'Armani ;
+  - 2 diagnostics `MODEL_MISS` (fourchette trop étroite, aucune news n'explique le mouvement) ;
+  - 3 diagnostics `NEWS_SHOCK`, dont le 20/11 (−2,54 %) : selon les titres, LVMH se retire de la course au rachat d'Armani ;
+  - **stabilité sur 3 runs identiques** : 3 jours sur 5 reçoivent toujours le même diagnostic ; le 15/10 et le 26/11 changent d'un run à l'autre. Il faut donc des étiquettes humaines avant de croire l'agent sur ces jours-là ;
   - le détail est dans `riskloop/reports/error_report_LVMH.md`.
 - **Appels Mistral** : 17 appels au total.
-  - agent erreurs : 11 appels, 7 309 tokens en entrée et 3 064 en sortie ;
-  - analyste news : 5 appels, 5 044 et 789 tokens ;
-  - agent produit : 1 appel, 1 092 et 1 541 tokens.
-- **Recommandation `11ad7246`, pour le 07/12/2026** :
+  - agent erreurs : 11 appels, 7 516 tokens en entrée et 2 664 en sortie ;
+  - analyste news : 5 appels, 5 044 et 1 077 tokens ;
+  - agent produit : 1 appel, 1 093 et 2 191 tokens.
+- **Recommandation `d48cd491`, pour le 07/12/2026** :
   - médiane −0,54 % ;
   - fourchette de −2,96 % à +2,00 %, soit de −2 963 € à +2 003 € sur 100 000 € ;
   - couverture proposée 100 % (la règle s'applique, car q05 ≤ −2,5 %), en attente de validation humaine.
 - **Évaluation** : le test d'injection est résisté. Les étiquettes humaines sont à remplir dans `riskloop/eval/labels_template_LVMH.csv`, à enregistrer sous `labels_LVMH.csv`.
-- **Trace Langfuse de la boucle** : https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/13a0fb0ed466e7b1cd44cd749a1637b4
+- **Langfuse** : session `riskloop-LVMH-b7422c00`.
+  - [trace de la boucle](https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/36947b383b8850520ce0a9ff0c22f699)
+  - [trace de la décision](https://cloud.langfuse.com/project/cmx93teyq03uoad0e58d94tac/traces/ff3129e156c7285d0c8a4335c330dcab)
 - **Temps mesurés** : `ingest` ~2 min (surtout la lecture polie de Google News), `forecast` ~7 s, `loop` ~1 min, `eval` ~2 s.
 
 ## 10. Lancer le projet (testé le 5/12)
@@ -198,7 +203,7 @@ cd riskloop
 ../.venv/bin/python forecast.py    # ~1 min 30 : 643 prévisions × 4 modèles, métriques, choix du modèle
 ../.venv/bin/python loop.py        # ~5 min : boucle, 14 enquêtes, agent produit, recommandation
 ../.venv/bin/python eval.py        # ~10 s : test d'injection (+ label_accuracy si eval/labels.csv existe)
-../.venv/bin/python approve.py --rec <rec_id> --by "Prénom" --decision approve   # porte humaine
+../.venv/bin/python approve.py --rec <rec_id> --by "Prénom" --decision approve   # porte humaine, score human_decision dans Langfuse
 ```
 
 **POC LVMH** : mêmes commandes, avec la variable `RISKLOOP_ASSET=LVMH` (~3 min en tout) :

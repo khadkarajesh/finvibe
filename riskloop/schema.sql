@@ -46,7 +46,8 @@ CREATE TABLE IF NOT EXISTS recommendations (
   rec_id String, made_at DateTime DEFAULT now(), run_id String, target_date Date,
   model_used LowCardinality(String), q05 Float64, q50 Float64, q95 Float64,
   hedge_ratio_pct UInt8, rule_ratio_pct UInt8, message String,
-  status LowCardinality(String), decided_by Nullable(String)
+  status LowCardinality(String), decided_by Nullable(String),
+  trace_id String DEFAULT '', session_id String DEFAULT ''
 ) ENGINE = ReplacingMergeTree(made_at) ORDER BY rec_id;
 
 CREATE TABLE IF NOT EXISTS exception_labels (

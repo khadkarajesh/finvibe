@@ -38,6 +38,8 @@ def init_db(c):
     for stmt in [s.strip() for s in sql.split(";") if s.strip()]:
         c.command(stmt)
     c.command("ALTER TABLE news_articles ADD COLUMN IF NOT EXISTS tone Float64 DEFAULT 0")
+    for col in ("trace_id", "session_id"):     # link each recommendation to its Langfuse decision trace
+        c.command(f"ALTER TABLE recommendations ADD COLUMN IF NOT EXISTS {col} String DEFAULT ''")
 
 
 def load_prices(c):
@@ -169,7 +171,9 @@ def embed_tone(titles):
         v = np.array(out, dtype=float)
         return v / np.linalg.norm(v, axis=1, keepdims=True)
 
-    with lf.start_as_current_observation(name="news_embedding_tone", as_type="chain", input={"n_titles": len(titles)}):
+    from common import lf_context
+    with lf_context("ingest"), \
+            lf.start_as_current_observation(name="news_embedding_tone", as_type="chain", input={"n_titles": len(titles)}):
         pos, neg = emb(POS_ANCHORS).mean(0), emb(NEG_ANCHORS).mean(0)
         H = emb(list(titles))
         tone = H @ pos / np.linalg.norm(pos) - H @ neg / np.linalg.norm(neg)

@@ -6,6 +6,7 @@ Choose the asset with the environment variable RISKLOOP_ASSET (default CAC40):
          French Google News headlines turned into numbers with mistral-embed
 """
 import os
+import subprocess
 import uuid
 from pathlib import Path
 
@@ -89,3 +90,26 @@ def save_run(kind: str, run_id: str) -> None:
 
 def chosen_model_path() -> Path:
     return DATA_DIR / f"chosen_model{SUFFIX}.txt"
+
+
+def git_version() -> str:
+    """Short commit hash of the code that produced a trace (Langfuse 'version')."""
+    try:
+        return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True,
+                                       stderr=subprocess.DEVNULL).strip()
+    except Exception:
+        return "unknown"
+
+
+def session_id(forecast_run: str) -> str:
+    """One Langfuse session per forecast run: forecast -> loop -> decision -> human gate -> eval."""
+    return f"riskloop-{ASSET_ID}-{forecast_run}"
+
+
+def lf_context(stage: str, forecast_run: str | None = None, **meta):
+    """Langfuse attributes for every observation opened inside: session, tags (asset, stage), code version."""
+    from langfuse import propagate_attributes
+    return propagate_attributes(
+        session_id=session_id(forecast_run) if forecast_run else None,
+        tags=[ASSET_ID, stage], version=git_version(),
+        metadata={"asset": ASSET_ID, "stage": stage, **{k: str(v)[:190] for k, v in meta.items()}})

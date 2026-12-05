@@ -17,7 +17,7 @@ from langfuse import get_client
 from scipy.stats import chi2, norm
 
 from common import (ASSET_ID, CFG, CONTEXT, DATA_DIR, MODELS, NEWS_FEATURES, QCOLS, QUANTILES, TEST_DAYS, chosen_model_path,
-                    TIMESTRAL_CKPT, ch, new_run_id, save_run)
+                    TIMESTRAL_CKPT, ch, lf_context, new_run_id, save_run)
 
 LEVELS = np.array(list(QUANTILES.values()))
 
@@ -133,8 +133,9 @@ def main():
     y = r[idx]
     rows, summary = [], []
     size = TIMESTRAL_CKPT.split("-")[-1]
-    with lf.start_as_current_observation(name="forecast_run", as_type="chain",
-                                         input={"asset": ASSET_ID, "n_forecasts": len(idx), "context": CONTEXT}) as root:
+    with lf_context("forecast", run_id), \
+            lf.start_as_current_observation(name="forecast_run", as_type="chain",
+                                            input={"asset": ASSET_ID, "n_forecasts": len(idx), "context": CONTEXT}) as root:
         for m in MODELS:
             t0 = time.time()
             with lf.start_as_current_observation(name=f"forecast:{m}", as_type="tool"):

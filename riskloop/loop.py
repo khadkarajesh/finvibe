@@ -19,7 +19,7 @@ import pandas as pd
 from langfuse import get_client
 
 from common import (ASSET_ID, CFG, MODELS, PORTFOLIO_EUR, REPORTS_DIR, SUFFIX, ch, chosen_model_path, last_run,
-                    new_run_id, save_run)
+                    lf_context, new_run_id, save_run, session_id)
 
 
 def rule_ratio(q05):
@@ -53,9 +53,11 @@ def main(a):
 
     steps["agent_called"], steps["label"], steps["confidence"] = 0, "", None
     steps["evidence"], steps["suggestion"] = "", ""
-    with lf.start_as_current_observation(name="riskloop_run", as_type="chain",
-                                         input={"forecast_run": fc_run, "dev_model": "timestral", "test_model": chosen}):
-        trace_id = lf.get_current_trace_id()
+    # Langfuse trace 1 "riskloop_loop": day-by-day loop + error agent investigations (same session as the forecast)
+    with lf_context("loop", fc_run, loop_run=run_id), \
+            lf.start_as_current_observation(name="riskloop_loop", as_type="chain",
+                                            input={"forecast_run": fc_run, "dev_model": "timestral", "test_model": chosen}):
+        loop_trace = lf.get_current_trace_id()
         if not a.no_llm:
             from agents import error_agent
             for i, row in steps.loc[pick.index].sort_values("target_date").iterrows():
@@ -107,20 +109,27 @@ def main(a):
         lf.score_current_trace(name="n_exceptions", value=float(steps.is_exception.sum()))
         lf.score_current_trace(name="n_agent_investigations", value=float(steps.agent_called.sum()))
 
-        # ---- product agent: next trading day
-        nxt = fc[(fc.period == "next")].set_index("model")
-        n = nxt.loc[chosen]
-        rule = rule_ratio(n.q05)
-        if a.no_llm:
-            print("product agent skipped (--no-llm); reference run and error report left unchanged")
-            lf.flush()
-            return
+    # ---- product agent: next trading day
+    nxt = fc[(fc.period == "next")].set_index("model")
+    n = nxt.loc[chosen]
+    rule = rule_ratio(n.q05)
+    if a.no_llm:
+        print("product agent skipped (--no-llm); reference run and error report left unchanged")
+        lf.flush()
+        return
+    # Langfuse trace 2 "riskloop_decision": the product agent reads everything and proposes; the human gate scores it
+    with lf_context("decision", fc_run, loop_run=run_id), \
+            lf.start_as_current_observation(name="riskloop_decision", as_type="chain",
+                                            input={"forecast_run": fc_run, "loop_run": run_id, "model": chosen,
+                                                   "next_trading_day": str(n.target_date)}):
+        trace_id = lf.get_current_trace_id()
         from agents import product_agent
         recent = c.query("SELECT toString(seen), title FROM news_articles WHERE source = {s:String} ORDER BY seen DESC LIMIT 8",
                          parameters={"s": CFG["news_source"]}).result_rows
         context = {
             "asset": CFG["name"], "investor": CFG["investor"], "news_source": CFG["news_label"], "portfolio_eur": PORTFOLIO_EUR, "next_trading_day": str(n.target_date),
-            "chosen_model": chosen, "chosen_because": "plus petite perte pinball sur la période de développement",
+            "chosen_model": chosen, "chosen_because": ("plus petite perte pinball sur la période de développement" if (steps.period == "dev").any()
+                               else "fixé à l'avance : pas de période de développement"),
             "next_day_forecast_pct": {k: round(float(n[k]) * 100, 3) for k in ("q05", "q50", "q95")},
             "next_day_forecast_eur": {k: round(float(n[k]) * PORTFOLIO_EUR) for k in ("q05", "q50", "q95")},
             "other_models_next_day_q05_pct": {m: round(float(nxt.loc[m, "q05"]) * 100, 3) for m in MODELS},
@@ -141,16 +150,20 @@ def main(a):
         message += "\n\nSimulation d'aide à la décision, pas un conseil en investissement. Proposition à valider par un humain."
         rec_id = new_run_id()
         c.insert("recommendations", [[rec_id, run_id, n.target_date, chosen, float(n.q05), float(n.q50), float(n.q95),
-                                      ratio, rule, message, "PENDING_APPROVAL", None]],
+                                      ratio, rule, message, "PENDING_APPROVAL", None, trace_id, session_id(fc_run)]],
                  column_names=["rec_id", "run_id", "target_date", "model_used", "q05", "q50", "q95", "hedge_ratio_pct",
-                               "rule_ratio_pct", "message", "status", "decided_by"])
+                               "rule_ratio_pct", "message", "status", "decided_by", "trace_id", "session_id"])
         lf.score_current_trace(name="hedge_ratio_pct", value=float(ratio))
+        lf.score_current_trace(name="rule_ratio_pct", value=float(rule))
+        lf.score_current_trace(name="guardrail_changed_agent", value=float(ratio != int(res.get("hedge_ratio_pct", rule))))
+        lf.update_current_span(output={"rec_id": rec_id, "hedge_ratio_pct": ratio, "status": "PENDING_APPROVAL"})
     lf.flush()
     save_run("loop", run_id)
     print(f"\nrecommendation {rec_id} (PENDING_APPROVAL), couverture proposée {ratio} % (règle : {rule} %)\n")
     print(message)
-    url = lf.get_trace_url(trace_id=trace_id)
-    print(f"\nLangfuse trace: {url}")
+    print(f"\nLangfuse trace boucle   : {lf.get_trace_url(trace_id=loop_trace)}")
+    print(f"Langfuse trace décision : {lf.get_trace_url(trace_id=trace_id)}")
+    print(f"Langfuse session        : {session_id(fc_run)} (onglet Sessions)")
     print(f"Rapport d'erreurs : {REPORTS_DIR / f'error_report{SUFFIX}.md'}")
     print(f"Valider : python approve.py --rec {rec_id} --by <nom> --decision approve|reject")
 
