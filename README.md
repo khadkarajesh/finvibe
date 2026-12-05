@@ -219,6 +219,19 @@ cd riskloop && export RISKLOOP_ASSET=LVMH
 
 La fenêtre est « les 100 derniers jours de bourse » : relancé plus tard, le POC porte sur une autre période.
 
+**Interface produit** (Streamlit, lit ClickHouse) :
+
+```bash
+cd riskloop && ../.venv/bin/streamlit run app.py      # http://localhost:8501
+```
+
+La page compte 5 blocs. On choisit l'actif (LVMH ou CAC 40) dans la barre de gauche.
+1. **Demain** : pire cas à 5 %, médiane et meilleur cas à 95 %, en % et en €, puis la couverture proposée. Les boutons **Valider / Refuser** forment la porte humaine : la décision est écrite dans ClickHouse et envoyée à Langfuse (score `human_decision`).
+2. **Timestral et Timestral + News côte à côte** : bande 5–95 %, médiane, rendements réels, et ratés en losanges rouges.
+3. **Les news aident-elles ?** : le gain cumulé de perte pinball, avec un verdict honnête (« égalité » si |t| < 2).
+4. **Tableau des scores** : couverture, Kupiec et pinball, avec les deux modèles simples comme références.
+5. **Journal des agents** : diagnostic et raison pour chaque raté, appels Mistral, tokens et lien vers la trace Langfuse.
+
 - **Sans clé Mistral** : `loop.py --no-llm` lance la boucle et les exceptions seulement.
 - **Timestral** : il est chargé depuis le cache Hugging Face s'il y est. Sinon, il est téléchargé une fois (837 Mo).
 - **ClickHouse Cloud** : `CH_MODE=cloud` dans `.env`. Le Wi-Fi de la salle bloque le port 8443 ; avec un partage de connexion, le même code écrit dans le Cloud.
@@ -235,7 +248,8 @@ riskloop/
   agents.py      agent erreurs, analyste news, agent produit (Mistral, Langfuse)
   loop.py        boucle jour par jour, rapport d'erreurs, recommandation
   eval.py        scores d'évaluation (étiquettes humaines, injection)
-  approve.py     porte humaine
+  approve.py     porte humaine (ligne de commande, et fonction utilisée par app.py)
+  app.py         interface produit Streamlit : comparaison des modèles, porte humaine, journal des agents
   data/          CSV de secours (prix, news ; suffixe _LVMH pour le POC) et identifiants des derniers runs
   reports/       error_report.md, error_report_LVMH.md, log du dernier run
   eval/          labels_template.csv, labels_template_LVMH.csv à remplir par un humain
