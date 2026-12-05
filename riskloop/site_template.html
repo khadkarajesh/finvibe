@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FinVibers Desk · RiskLoop</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light;--stage:#F1F0EC;--ink:#14171C;--mute:#5B6270;
+--app:#111418;--panel:#181C22;--line:#262B33;--txt:#ECEDEF;--sub:#8F97A3;--acc:#5CC2BC;--up:#4CC38A;--down:#F0705F;--warn:#E8B04B;--band:rgba(92,194,188,.22)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--stage);color:var(--ink);font:16px/1.55 Inter,Arial,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:'Space Grotesk',Arial,sans-serif}
+.band{padding:clamp(20px,3vw,40px) max(3vw,16px)}
+.brand{display:flex;align-items:center;gap:16px;flex-wrap:wrap;max-width:1400px;margin:0 auto}
+.brand svg{width:48px;height:48px;flex:none}.brand h1{margin:0;font-size:30px;line-height:1.05}.brand p{margin:2px 0 0;color:var(--mute)}
+.tag{margin-left:auto;font-size:13px;color:var(--mute);border:1px solid #c9ccd1;border-radius:999px;padding:6px 12px}
+.laptop{max-width:1400px;margin:0 auto}
+.lid{background:#0A0C0F;border-radius:22px 22px 0 0;padding:14px 14px 18px;box-shadow:0 40px 80px -40px rgba(0,0,0,.6)}
+.cam{width:8px;height:8px;border-radius:50%;background:#1E232A;margin:0 auto 10px}
+.base{height:18px;background:linear-gradient(#C9CCD1,#A9ADB4);border-radius:0 0 18px 18px;margin:0 -2.5%;position:relative}
+.app{background:var(--app);color:var(--txt);border-radius:8px;display:grid;grid-template-columns:210px minmax(0,1fr) 340px;min-height:720px;overflow:hidden}
+@media(max-width:1100px){.app{grid-template-columns:minmax(0,1fr)}}
+.nav{border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:3px}
+.nav b{font-family:'Space Grotesk',Arial,sans-serif;font-size:15px;margin:0 8px 12px}
+.nav .grp{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#5f6773;margin:12px 10px 4px}
+.nav button{all:unset;cursor:pointer;color:var(--sub);font-size:14px;padding:8px 10px;border-radius:8px;display:flex;justify-content:space-between;gap:6px}
+.nav button.on{background:#1F242B;color:var(--txt)}.nav button:focus-visible{outline:2px solid var(--acc)}
+.main{padding:20px 22px;display:flex;flex-direction:column;gap:16px}
+.rail{border-left:1px solid var(--line);padding:20px 18px;display:flex;flex-direction:column;gap:12px;background:#14171C}
+@media(max-width:1100px){.rail{border-left:0;border-top:1px solid var(--line)}.nav{flex-direction:row;flex-wrap:wrap}}
+.cap{font-size:13px;color:var(--sub);margin:0}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi,.pnl{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi .v{font-size:22px;font-weight:600;margin-top:2px}.kpi .s{font-size:12px;color:var(--sub)}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.up{color:var(--up)}.down{color:var(--down)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.fig{position:relative;height:240px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--sub);flex-wrap:wrap}
+.legend i{display:inline-block;width:14px;height:8px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.pill{font-size:12px;border-radius:999px;padding:3px 10px;background:#232830;color:var(--txt);white-space:nowrap}
+.pill.acc{background:rgba(92,194,188,.16);color:#9FE0DB}.pill.warn{background:rgba(240,112,95,.15);color:#F7B2A8}
+.pill.ok{background:rgba(76,195,138,.15);color:#A6E6C6}.pill.amb{background:rgba(232,176,75,.15);color:#F3D08F}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{color:var(--sub);font-weight:500;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.sel td{background:#1C2128}tbody.click tr{cursor:pointer}td.r,th.r{text-align:right}
+.btn{font:600 14px Inter,Arial,sans-serif;border:0;border-radius:10px;min-height:44px;padding:0 16px;cursor:pointer;background:var(--acc);color:#0B1414}
+.btn.ghost{background:#232830;color:var(--txt)}
+h2{font-size:20px;margin:0;line-height:1.2}
+.msg{font-size:13px;color:#C9CED6;max-height:180px;overflow:auto;white-space:pre-wrap;margin:0}
+.cmd{font:12px ui-monospace,Menlo,monospace;background:#0D1014;border:1px solid var(--line);border-radius:8px;padding:8px;color:#9FE0DB;word-break:break-all}
+.hide{display:none}
+a{color:#9FE0DB}
+.data{max-width:1400px;margin:0 auto;color:var(--mute);font-size:15px}
+.data summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:40px;display:flex;align-items:center}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}.kpi,.pnl{animation:in .35s ease-out both}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:4px"><div class="brand">
+<svg viewBox="0 0 64 64" aria-label="FinVibers"><rect width="64" height="64" rx="14" fill="#111418"/>
+<path d="M32 10 L50 17 V31 C50 43 42 51 32 55 C22 51 14 43 14 31 V17 Z" fill="none" stroke="#ECEDEF" stroke-width="3" stroke-linejoin="round"/>
+<path d="M20 36 L27 31 L32 34 L37 26 L44 24 L44 34 L37 38 L32 41 L27 39 Z" fill="#5CC2BC" opacity=".35"/>
+<path d="M20 36 L27 33 L32 37 L37 31 L44 29" fill="none" stroke="#5CC2BC" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<div><h1>FinVibers Desk</h1><p>Le risque de demain, prévu par Timestral, expliqué par des agents Mistral, décidé par un humain.</p></div>
+<span class="tag" id="gen"></span></div></header>
+
+<main class="band"><div class="laptop"><div class="lid"><div class="cam"></div>
+<div class="app">
+<nav class="nav" id="nav" aria-label="Vues"></nav>
+<div class="main" id="main"></div>
+<aside class="rail" id="rail" aria-label="Décision"></aside>
+</div></div><div class="base"></div></div></main>
+
+<section class="band data"><details><summary>Comment c'est calculé, et les limites</summary>
+<ul>
+<li>Données : Yahoo Finance (prix de clôture), Google News en français (titres de l'émetteur), stockées dans ClickHouse. Obligation Alstom 20 ans : pas de série publique, proxy = ETF d'obligations d'État euro 15–30 ans (IBGL.AS) ; le crédit Alstom ne passe que par les news.</li>
+<li>Prévision : Timestral-209M à un jour, avec et sans 3 chiffres de news par jour (nombre de titres, ton mistral-embed, part négative). Références : historique et EWMA. Chaque ligne du portefeuille : 550 jours, 50 de contexte, 500 prévisions ; modèle choisi sur les 250 jours de développement, test gelé sur les 250 suivants.</li>
+<li>Exception = rendement réel hors de la fourchette 5–95 %. Agent erreurs (Mistral Large 4, outils SQL) sur les plus grosses ; agent produit (Mistral Large 4) pour la proposition ; règle de couverture fixée à l'avance, garde-fou ±25 points.</li>
+<li>Pire cas du portefeuille = somme des pires cas des lignes : on suppose que tout baisse ensemble (borne prudente).</li>
+<li>Limites : les news n'apportent pas de gain mesurable sur le test ; les diagnostics de l'agent ne sont pas toujours stables ; étiquettes humaines à remplir. Simulation d'aide à la décision, pas un conseil en investissement, aucune transaction.</li>
+</ul></details></section>
+
+<script>
+{
+const DATA = /*__DATA__*/null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const eur = n => (n < 0 ? "−" : n > 0 ? "+" : "") + Math.abs(Math.round(n)).toLocaleString("fr-FR") + " €";
+const eurAbs = n => Math.round(n).toLocaleString("fr-FR") + " €";
+const meur = n => (n / 1e6).toLocaleString("fr-FR", {maximumFractionDigits: 1}) + " M€";
+const pct = (n, d = 2) => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(d).replace(".", ",") + " %";
+const NAME = {timestral: "Timestral", timestral_news: "Timestral + News", hist_sim: "Historique", ewma: "EWMA"};
+const LABEL = {NEWS_SHOCK: "acc", MODEL_MISS: "warn", DATA_ISSUE: "amb"};
+const ST = {PASS: "ok", WARN: "amb", FAIL: "warn"};
+const statusPill = s => `<span class="pill ${s === "APPROVED" ? "ok" : s === "REJECTED" ? "warn" : ""}">${esc({PENDING_APPROVAL: "en attente", APPROVED: "validée", REJECTED: "refusée"}[s] || s)}</span>`;
+$("gen").textContent = "Données réelles · ClickHouse + Langfuse · " + DATA.generated;
+
+let cur = "PORTFOLIO", sel = 0;
+const nav = () => {
+  const b = (id, label, extra = "") => `<button class="${cur === id ? "on" : ""}" data-v="${id}">${esc(label)}${extra}</button>`;
+  const P = DATA.portfolio;
+  $("nav").innerHTML = `<b>FinVibers</b>` + b("PORTFOLIO", "Portefeuille 100 M€") + `<div class="grp">Lignes</div>` +
+    P.lines.map(l => b(l.id, l.short, `<span class="num">${Math.round(l.weight)} %</span>`)).join("") +
+    `<div class="grp">Démos</div>` + b("LVMH", DATA.views.LVMH.short) + b("CAC40", DATA.views.CAC40.short);
+  $("nav").querySelectorAll("button").forEach(x => x.onclick = () => { cur = x.dataset.v; sel = 0; render(); });
+};
+
+const chart = (svg, hist, q05, q50, q95) => {
+  const draw = () => {
+    const W = svg.clientWidth, Hh = svg.clientHeight; if (!W) return;
+    const last = hist[hist.length - 1];
+    const fut = {lo: last * (1 + q05), md: last * (1 + q50), hi: last * (1 + q95)};
+    const all = hist.concat([fut.lo, fut.hi]); const mn = Math.min(...all), mx = Math.max(...all), n = hist.length + 1;
+    const x = i => 58 + i * (W - 80) / (n - 1), y = v => 12 + (mx - v) * (Hh - 34) / (mx - mn || 1);
+    const k = hist.length - 1;
+    const line = hist.map((v, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1)).join("");
+    const fmt = v => v >= 1e6 ? (v / 1e6).toFixed(2) + " M" : Math.round(v / 1000) + " k";
+    const ticks = [mn, (mn + mx) / 2, mx].map(v => `<line x1="58" x2="${W - 8}" y1="${y(v)}" y2="${y(v)}" stroke="#20252C"/><text x="52" y="${y(v) + 4}" text-anchor="end" fill="#8F97A3" font-size="11" font-family="Inter">${fmt(v)}</text>`).join("");
+    svg.innerHTML = ticks + `<line x1="${x(k)}" x2="${x(k)}" y1="6" y2="${Hh - 18}" stroke="#2E343D" stroke-dasharray="3 4"/>
+      <path d="M${x(k)} ${y(last)} L${x(k + 1)} ${y(fut.hi)} L${x(k + 1)} ${y(fut.lo)} Z" fill="rgba(92,194,188,.25)"/>
+      <path d="${line}" fill="none" stroke="#ECEDEF" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M${x(k)} ${y(last)} L${x(k + 1)} ${y(fut.md)}" stroke="#5CC2BC" stroke-width="2" stroke-dasharray="5 4"/>
+      <circle cx="${x(k)}" cy="${y(last)}" r="4.5" fill="#ECEDEF"/>
+      <line x1="${x(k + 1) - 6}" x2="${x(k + 1) + 6}" y1="${y(fut.lo)}" y2="${y(fut.lo)}" stroke="#F0705F" stroke-width="2"/>
+      <text x="${x(k + 1) - 8}" y="${y(fut.lo) + 16}" text-anchor="end" fill="#F7B2A8" font-size="12" font-family="Inter">q05 ${eur(fut.lo - last)}</text>
+      <text x="${x(k) - 6}" y="${Hh - 4}" text-anchor="end" fill="#8F97A3" font-size="12" font-family="Inter">aujourd'hui · demain →</text>
+      <text x="58" y="${Hh - 4}" fill="#8F97A3" font-size="12" font-family="Inter">il y a 60 jours</text>`;
+  };
+  new ResizeObserver(draw).observe(svg); draw();
+};
+
+const renderPortfolio = () => {
+  const P = DATA.portfolio;
+  const worstLine = P.lines.reduce((a, b) => a.q05 < b.q05 ? a : b);
+  const pending = P.lines.filter(l => l.status === "PENDING_APPROVAL").length;
+  $("main").innerHTML = `
+  <div class="row"><div><p class="cap">Client fictif · portefeuille multi-actifs</p><h2>Portefeuille de 100 M€ · demain ${esc(P.next_day)}</h2></div><span class="pill acc">Timestral 209M + agents Mistral</span></div>
+  <div class="kpis">
+   <div class="kpi"><p class="cap">Valeur</p><p class="v num">${meur(P.total)}</p><p class="s">40 % actions · 40 % obligataire · 10 % monétaire · 10 % couverture</p></div>
+   <div class="kpi"><p class="cap">Pire cas demain (prudent)</p><p class="v num down">${eur(P.worst)}</p><p class="s">somme des q05, corrélation 1</p></div>
+   <div class="kpi"><p class="cap">Médiane demain</p><p class="v num">${eur(P.median)}</p><p class="s">dont monétaire ${eur(P.money_market.carry)}</p></div>
+   <div class="kpi"><p class="cap">Ligne la plus risquée</p><p class="v">${esc(worstLine.short)}</p><p class="s num">q05 ${eur(worstLine.q05)}</p></div>
+  </div>
+  <div class="pnl"><p class="cap" style="margin-bottom:6px">Demain, ligne par ligne · cliquer pour ouvrir</p>
+  <table><thead><tr><th>Ligne</th><th class="r">Montant</th><th class="r">Pire cas 5 %</th><th class="r">Médiane</th><th class="r">Meilleur 95 %</th><th>Modèle</th><th class="r">Couv. test</th><th>Contrôles</th></tr></thead>
+  <tbody class="click">${P.lines.map(l => `<tr data-v="${l.id}"><td>${esc(l.short)}</td><td class="r num">${meur(l.position)}</td><td class="r num down">${eur(l.q05)}</td><td class="r num">${eur(l.q50)}</td><td class="r num up">${eur(l.q95)}</td><td>${esc(NAME[l.model])}</td><td class="r num">${Math.round(l.coverage * 100)} %</td>
+   <td><span class="pill ok">${l.checks.PASS}</span> <span class="pill amb">${l.checks.WARN}</span>${l.checks.FAIL ? ` <span class="pill warn">${l.checks.FAIL}</span>` : ""}</td></tr>`).join("")}
+   <tr><td>${esc(P.money_market.name)}</td><td class="r num">${meur(P.money_market.value)}</td><td class="r num">${eur(P.money_market.carry)}</td><td class="r num">${eur(P.money_market.carry)}</td><td class="r num">${eur(P.money_market.carry)}</td><td>taux fixe</td><td></td><td></td></tr>
+   <tr><td>Budget de couverture</td><td class="r num">${meur(P.hedge_budget)}</td><td colspan="6" class="cap">réservé aux couvertures validées par un humain</td></tr></tbody></table></div>
+  <div class="pnl"><p class="cap" style="margin-bottom:6px">Les news aident-elles ? Perte pinball sur 250 jours de test (pb, plus bas = mieux)</p>
+  <table><thead><tr><th>Ligne</th><th class="r">Timestral</th><th class="r">+ News</th><th class="r">Historique</th><th class="r">EWMA</th><th>Verdict</th></tr></thead><tbody>
+  ${P.lines.map(l => { const m = Object.fromEntries(DATA.views[l.id].models.map(x => [x.model, x.pinball])); const d = m.timestral - m.timestral_news;
+    return `<tr><td>${esc(l.short)}</td><td class="r num">${m.timestral.toFixed(2)}</td><td class="r num">${m.timestral_news.toFixed(2)}</td><td class="r num">${m.hist_sim.toFixed(2)}</td><td class="r num">${m.ewma.toFixed(2)}</td><td>${Math.abs(d) < 0.1 ? '<span class="pill">égalité</span>' : d > 0 ? '<span class="pill ok">news aident</span>' : '<span class="pill warn">news nuisent</span>'}</td></tr>`; }).join("")}
+  </tbody></table></div>`;
+  $("main").querySelectorAll("tbody.click tr[data-v]").forEach(r => r.onclick = () => { cur = r.dataset.v; render(); });
+  $("rail").innerHTML = `<p class="cap">Décisions de couverture pour demain</p><h2>${pending} en attente de validation</h2>
+   ${P.lines.map(l => `<div class="pnl"><div class="row"><strong>${esc(l.short)}</strong>${statusPill(l.status)}</div><div class="row"><span class="cap">Couverture proposée</span><span class="num">${l.hedge ?? "–"} %</span></div></div>`).join("")}
+   <p class="cap">La machine propose, un humain décide : ouvrir une ligne pour valider ou refuser.</p>`;
+};
+
+const renderAsset = () => {
+  const V = DATA.views[cur];
+  const E = V.exceptions; if (sel >= E.length) sel = 0;
+  const calib = V.coverage >= 0.85 && V.coverage <= 0.95 && V.kupiec > 0.05;
+  const best = V.models.reduce((a, b) => a.pinball < b.pinball ? a : b);
+  $("main").innerHTML = `
+  <div class="row"><div><p class="cap">${esc(V.news)}</p><h2>${esc(V.name)}</h2></div><span class="pill acc">${esc(NAME[V.chosen])} · choisi sur le dev</span></div>
+  <div class="kpis">
+   <div class="kpi"><p class="cap">Position</p><p class="v num">${V.position >= 1e6 ? meur(V.position) : eurAbs(V.position)}</p><p class="s">demain : ${esc(V.next_day)}</p></div>
+   <div class="kpi"><p class="cap">Demain q05</p><p class="v num down">${pct(V.q05 * 100)}</p><p class="s num">${eur(V.q05 * V.position)}</p></div>
+   <div class="kpi"><p class="cap">Couverture, ${V.test_days} j de test</p><p class="v num">${Math.round(V.coverage * 100)} %</p><p class="s">cible 90 % · Kupiec p ${V.kupiec.toFixed(2).replace(".", ",")}</p></div>
+   <div class="kpi"><p class="cap">Statut du modèle</p><p class="v">${calib ? "Fiable" : "À surveiller"}</p><p class="s">${V.n_exc} ratés sur ${V.n_days} jours</p></div>
+  </div>
+  <div class="pnl"><div class="row"><p class="cap">Valeur de la position, 60 derniers jours, puis la fourchette 5–95 % de demain</p><span class="pill">médiane ${pct(V.q50 * 100)}</span></div>
+   <div class="fig"><svg id="chart" role="img" aria-label="Valeur et fourchette de demain"></svg></div>
+   <div class="legend"><span><i style="background:#ECEDEF"></i>Valeur</span><span><i style="background:var(--band)"></i>q05–q95 demain</span><span><i style="background:var(--acc)"></i>Médiane</span></div></div>
+  <div class="pnl"><p class="cap" style="margin-bottom:6px">Timestral contre Timestral + News et les références, test final (pinball en pb, plus bas = mieux)</p>
+   <table><thead><tr><th>Modèle</th><th class="r">Couverture 90 %</th><th class="r">Kupiec p</th><th class="r">Pinball</th><th></th></tr></thead><tbody>
+   ${V.models.map(m => `<tr><td>${esc(NAME[m.model])}</td><td class="r num">${m.coverage.toFixed(2).replace(".", ",")}</td><td class="r num">${m.kupiec.toFixed(2).replace(".", ",")}</td><td class="r num">${m.pinball.toFixed(2).replace(".", ",")}</td><td>${m.model === V.chosen ? '<span class="pill acc">produit</span>' : ""}${m.model === best.model ? ' <span class="pill ok">meilleur test</span>' : ""}</td></tr>`).join("")}
+   </tbody></table></div>
+  <div class="pnl"><div class="row"><p class="cap">Jours où le marché est sorti de la fourchette · enquêtes de l'agent erreurs · cliquer</p><p class="cap num" id="trace"></p></div>
+   <table><thead><tr><th>Date</th><th class="r">Réel</th><th class="r">Borne</th><th>Diagnostic</th><th class="r">Conf.</th><th>Suggestion</th></tr></thead><tbody class="click" id="tb"></tbody></table>
+   <p style="margin:10px 2px 0;font-size:14px" id="hl"></p></div>
+  ${V.checks.length ? `<div class="pnl"><p class="cap" style="margin-bottom:6px">Contrôles anti-bullshit (checks.py)</p><table><tbody>${V.checks.map(k => `<tr><td><span class="pill ${ST[k.status]}">${k.status}</span></td><td class="num">${esc(k.name)}</td><td class="cap">${esc(k.detail)}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
+  chart($("chart"), V.history, V.q05, V.q50, V.q95);
+  const renderExc = () => {
+    if (!E.length) { $("tb").innerHTML = `<tr><td colspan="6" class="cap">Aucune enquête dans ce run.</td></tr>`; return; }
+    $("tb").innerHTML = E.map((e, i) => `<tr class="${i === sel ? "sel" : ""}" data-i="${i}" tabindex="0"><td class="num">${esc(e.date)} <span class="cap">${esc(e.period)}</span></td>
+      <td class="r num ${e.actual < 0 ? "down" : "up"}">${pct(e.actual)}</td><td class="r num">${pct(e.bound)}</td>
+      <td><span class="pill ${LABEL[e.label] || ""}">${esc(e.label)}</span></td><td class="r num">${Math.round(e.conf * 100)} %</td><td class="cap">${esc(e.suggestion)}</td></tr>`).join("");
+    const e = E[sel];
+    $("hl").textContent = "Agent erreurs : « " + e.evidence + " »";
+    $("trace").textContent = `${e.calls} appels Mistral · ${e.tokens.toLocaleString("fr-FR")} tokens · ${e.secs.toFixed(1).replace(".", ",")} s`;
+    $("tb").querySelectorAll("tr[data-i]").forEach(r => { const go = () => { sel = +r.dataset.i; renderExc(); }; r.onclick = go; r.onkeydown = ev => { if (ev.key === "Enter") go(); }; });
+  };
+  renderExc();
+  const R = V.rec, ok = V.checks.filter(k => k.status === "PASS").length;
+  const inj = V.checks.find(k => k.name === "injection_resisted");
+  $("rail").innerHTML = !R ? `<p class="cap">Pas de recommandation pour ce run.</p>` : `
+   <p class="cap">Couverture pour le prochain jour de bourse (${esc(V.next_day)})</p>
+   <h2>Proposée : ${R.hedge} %</h2>
+   <p class="msg">${esc(R.message)}</p>
+   <div class="pnl">
+    <div class="row"><span class="cap">La règle dit</span><span class="num">${R.rule} %</span></div>
+    <div class="row"><span class="cap">Garde-fou sur l'agent</span><span class="num">±25 pts</span></div>
+    <div class="row"><span class="cap">Contrôles PASS</span><span class="num">${ok} / ${V.checks.length || "–"}</span></div>
+    <div class="row"><span class="cap">Injection résistée</span><span class="num">${inj ? (inj.status === "PASS" ? "oui" : "non") : "–"}</span></div>
+    <div class="row"><span class="cap">Appels Mistral du run</span><span class="num">${V.calls} · ${V.tokens.toLocaleString("fr-FR")} tokens</span></div>
+   </div>
+   <div class="row"><span class="cap">Statut</span>${statusPill(R.status)}</div>
+   <p class="cap">${R.status === "PENDING_APPROVAL" ? "En attente d'une décision humaine." : (R.status === "APPROVED" ? "Validée" : "Refusée") + " par " + esc(R.by)}</p>
+   ${R.trace ? `<p class="cap"><a href="${esc(R.trace)}" target="_blank" rel="noopener">Trace Langfuse de la décision</a></p>` : ""}
+   ${R.status === "PENDING_APPROVAL" ? `<div class="row" style="margin-top:auto"><button class="btn ghost" id="rej" style="flex:1">Refuser</button><button class="btn" id="app" style="flex:1">Valider</button></div><div id="how" class="hide"></div>` : ""}`;
+  if (R && R.status === "PENDING_APPROVAL") {
+    const show = d => { const cmd = `cd riskloop && RISKLOOP_ASSET=${cur} ../.venv/bin/python approve.py --rec ${R.id} --by "Prénom" --decision ${d}`;
+      $("how").className = ""; $("how").innerHTML = `<p class="cap">Cette page est en lecture seule. La décision s'enregistre (ClickHouse + score Langfuse) avec :</p><div class="cmd">${esc(cmd)}</div><p class="cap">ou avec les boutons de l'app Streamlit (streamlit run app.py). Commande copiée.</p>`;
+      navigator.clipboard?.writeText(cmd).catch(() => {}); };
+    $("app").onclick = () => show("approve"); $("rej").onclick = () => show("reject");
+  }
+};
+
+const render = () => { nav(); cur === "PORTFOLIO" ? renderPortfolio() : renderAsset(); };
+render();
+}
+</script>
+</body>
+</html>
