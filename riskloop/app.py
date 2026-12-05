@@ -50,7 +50,7 @@ else:
     c2.metric("Median (q50)", f"{r.q50:+.2%}", eur(r.q50), delta_color="off")
     c3.metric("Best case (q95)", f"{r.q95:+.2%}", eur(r.q95), delta_color="off")
     c4.metric("Proposed hedge", f"{r.hedge_ratio_pct} %", f"rule {r.rule_ratio_pct} %", delta_color="off")
-    c5.metric("Status", r.status, r.decided_by or "", delta_color="off")
+    c5.metric("Status", r.status, r.decided_by if pd.notna(r.decided_by) else "", delta_color="off")
     left, right = st.columns([2, 1])
     with left:
         st.markdown("**Product agent (Mistral Large)**")
