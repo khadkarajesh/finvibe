@@ -40,7 +40,14 @@ def chat(agent, model, messages, run_id, target_date=None, **kw):
     lf = get_client()
     with lf.start_as_current_observation(name=agent, as_type="generation", model=model, input=messages):
         t0 = time.time()
-        resp = mistral().chat.complete(model=model, messages=messages, **kw)
+        for attempt in range(4):                # transient 503 / dropped connection: wait and retry
+            try:
+                resp = mistral().chat.complete(model=model, messages=messages, **kw)
+                break
+            except Exception:
+                if attempt == 3:
+                    raise
+                time.sleep(5 * (attempt + 1))
         ms = int((time.time() - t0) * 1000)
         raw = resp.choices[0].message
         msg = SimpleNamespace(content=text_of(raw.content), tool_calls=raw.tool_calls)

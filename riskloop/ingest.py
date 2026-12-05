@@ -162,7 +162,14 @@ def embed_tone(titles, pos_anchors=POS_ANCHORS, neg_anchors=NEG_ANCHORS):
             batch = texts[s:s + 64]
             with lf.start_as_current_observation(name="mistral-embed", as_type="embedding", model=MISTRAL_EMBED,
                                                  input={"n_texts": len(batch)}):
-                resp = client.embeddings.create(model=MISTRAL_EMBED, inputs=batch)
+                for attempt in range(4):        # transient 503 / dropped connection: wait and retry
+                    try:
+                        resp = client.embeddings.create(model=MISTRAL_EMBED, inputs=batch)
+                        break
+                    except Exception:
+                        if attempt == 3:
+                            raise
+                        time.sleep(5 * (attempt + 1))
                 try:
                     lf.update_current_generation(usage_details={"input": resp.usage.prompt_tokens})
                 except Exception:
