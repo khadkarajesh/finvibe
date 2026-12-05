@@ -110,7 +110,7 @@ const nav = () => {
   const P = DATA.portfolio;
   $("nav").innerHTML = `<b>FinVibers</b>` + b("PORTFOLIO", "100 M€ portfolio") + `<div class="grp">Lines</div>` +
     P.lines.map(l => b(l.id, l.short, `<span class="num">${Math.round(l.weight)} %</span>`)).join("") +
-    `<div class="grp">Demos</div>` + b("LVMH", DATA.views.LVMH.short) + b("CAC40", DATA.views.CAC40.short);
+    `<div class="grp">Demos</div>` + b("LVMH", DATA.views.LVMH.short);
   $("nav").querySelectorAll("button").forEach(x => x.onclick = () => { cur = x.dataset.v; sel = 0; render(); });
 };
 

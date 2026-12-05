@@ -81,18 +81,3 @@ Rule thresholds: 100 % if q05 ≤ -2.50 %, 50 % if q05 ≤ -2.00 % (fixed: only 
 The rule **costs 24,044 € more** than no hedge and moves the worst day from -2,723 € to -1,801 €.
 Former fixed rule (-2.5 % / -2 %): 49 days insured, costs 24,044 € more than no hedge.
 
-## CAC 40 · 100,000 € · model timestral_news · 250 test days
-
-Rule thresholds: 100 % if q05 ≤ -1.64 %, 50 % if q05 ≤ -1.46 % (relative: 10 % / 25 % quantiles of the 393 development q05 of timestral_news).
-
-| Policy | Days insured | Premiums | Uncovered losses | Total cost | Worst day |
-|---|---|---|---|---|---|
-| fixed_q05 | 13 | 3,040 € | 77,420 € | **80,460 €** | -3,460 € |
-| no_hedge | 0 | 0 € | 81,640 € | **81,640 €** | -3,460 € |
-| rule_q05 | 86 | 27,567 € | 54,754 € | **82,321 €** | -2,176 € |
-| always_50 | 250 | 50,675 € | 40,820 € | **91,495 €** | -1,933 € |
-| always_100 | 250 | 101,349 € | 0 € | **101,349 €** | -405 € |
-
-The rule **costs 681 € more** than no hedge and moves the worst day from -3,460 € to -2,176 €.
-Former fixed rule (-2.5 % / -2 %): 13 days insured, saves 1,180 € versus no hedge.
-

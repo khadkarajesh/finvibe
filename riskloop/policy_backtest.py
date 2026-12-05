@@ -23,7 +23,7 @@ import pandas as pd
 
 from common import ASSETS, DATA_DIR, HEDGE_BUDGET, PORTFOLIO, PORTFOLIO_EUR, PORTFOLIO_TOTAL_EUR, REPORTS_DIR, ch
 
-VIEWS = [*PORTFOLIO, "LVMH", "CAC40"]
+VIEWS = [*PORTFOLIO, "LVMH"]
 SQL = """
 WITH (SELECT min(target_date) FROM forecasts WHERE run_id = {r:String} AND period = 'test') AS test_start,
      (SELECT avg(greatest(-ret, 0)) * 1.2 FROM prices_daily FINAL

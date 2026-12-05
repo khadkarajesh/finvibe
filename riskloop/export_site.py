@@ -12,7 +12,7 @@ import pandas as pd
 from common import ASSETS, DATA_DIR, HEDGE_BUDGET, MONEY_MARKET, PORTFOLIO, PORTFOLIO_EUR, PORTFOLIO_TOTAL_EUR, REPORTS_DIR, ch
 
 OUT = Path(__file__).resolve().parent.parent / "site" / "index.html"
-VIEWS = [*PORTFOLIO, "LVMH", "CAC40"]
+VIEWS = [*PORTFOLIO, "LVMH"]
 SHORT = {"PF_LVMH": "LVMH", "PF_STLA": "Stellantis", "PF_BNP": "BNP Paribas", "PF_ALSTOM": "Alstom bond",
          "LVMH": "LVMH · 100-day POC", "CAC40": "CAC 40 (index)"}
 
